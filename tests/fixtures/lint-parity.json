@@ -147,14 +147,14 @@
       ]
     },
     {
-      "name": "the abstract tag is only a no-op on trials, not on PubMed",
+      "name": "the abstract tag is widened to tiab on PubMed, which has no abstract-only field",
       "input": {
         "source": "pubmed",
         "query": "x",
         "pool": { "keywords": ["burnout"], "mesh": ["Burnout, Professional"], "eric": [], "queries": [], "ericQueries": [], "ctQueries": [] },
         "kwFields": { "burnout": "ab" }
       },
-      "expected": []
+      "expected": [{ "rule": "field-tag-widened", "severity": "warning", "domain": "text-word", "subject": "burnout" }]
     },
     {
       "name": "headings only: the missing recall is named, not condemned",

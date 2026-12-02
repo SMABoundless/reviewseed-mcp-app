@@ -60,7 +60,7 @@ const poolSchema = z.object({
 // own native syntax: pubmed emits "[tag]"; eric maps ti->title:/ab->description:/
 // all->bare/tiab->title+description OR; trials maps ti->AREA[BriefTitle],
 // anything else->bare (Essie's default search already spans title+summary+conditions).
-const KW_FIELD_TAGS = "tiab (title/abstract), ti (title only), ab (abstract only — no-op for trials), all (no field restriction)";
+const KW_FIELD_TAGS = "tiab (title/abstract), ti (title only), ab (abstract only — searched as tiab on PubMed, which has no abstract-only field; no-op for trials), all (no field restriction)";
 const kwFieldsSchema = z.record(z.string(), z.string()).default({});
 // A framework and the terms placed in its buckets. Tools that rebuild a query
 // from a pool take this so a multi-concept question keeps its structure (OR

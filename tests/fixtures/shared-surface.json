@@ -740,6 +740,12 @@
         "title": "Field tag does nothing on this source"
       },
       {
+        "id": "field-tag-widened",
+        "domain": "text-word",
+        "severity": "warning",
+        "title": "Field tag widened on this source"
+      },
+      {
         "id": "hyphenated-term",
         "domain": "text-word",
         "severity": "info",
