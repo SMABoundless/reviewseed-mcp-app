@@ -723,7 +723,9 @@ test("lint_query's term-level checks need the pool, and stay source-aware", asyn
     source: "pubmed", query: "x", pool, kwFields: { MI: "ab" },
   }));
   assert.ok(!pubmed.findings.some((f: any) => f.rule === "field-tag-noop"),
-    "PubMed does have an abstract field — flagging it there would be a false positive");
+    "on PubMed the ab tag is not a no-op: it is emitted as tiab");
+  assert.ok(pubmed.findings.some((f: any) => f.rule === "field-tag-widened"),
+    "PubMed has no abstract-only field (it reads [ab] as All Fields), so the widening to tiab is reported");
 });
 
 // ── Evidence gap map ────────────────────────────────────────────────────────

@@ -245,6 +245,29 @@
       "expected": "\"kw\"[tiab] OR (A OR B)"
     },
     {
+      "name": "pubmed emits the ab tag as tiab; ti and all pass through",
+      "target": "pubmed",
+      "pool": {
+        "keywords": [
+          "x",
+          "y",
+          "z"
+        ],
+        "mesh": [],
+        "eric": [],
+        "queries": [],
+        "ericQueries": [],
+        "ctQueries": []
+      },
+      "kwFields": {
+        "x": "ti",
+        "y": "ab",
+        "z": "all"
+      },
+      "opts": {},
+      "expected": "(\"x\"[ti] OR \"y\"[tiab] OR \"z\"[all])"
+    },
+    {
       "name": "eric target uses field prefixes and the eric descriptor pool",
       "target": "eric",
       "pool": {
@@ -693,7 +716,7 @@
       "expected": "\"telehealth\"[tiab] AND \"rural\"[tiab]"
     },
     {
-      "name": "pubmed: keyword field tags are honored per term",
+      "name": "pubmed: keyword field tags are honored per term; ab is emitted as tiab (PubMed has no abstract-only field and reads [ab] as All Fields)",
       "source": "pubmed",
       "a": {
         "label": "telehealth",
@@ -707,7 +730,7 @@
         "telehealth": "ti",
         "rural": "ab"
       },
-      "expected": "\"telehealth\"[ti] AND \"rural\"[ab]"
+      "expected": "\"telehealth\"[ti] AND \"rural\"[tiab]"
     },
     {
       "name": "pubmed: vocab x vocab uses MeSH tags",

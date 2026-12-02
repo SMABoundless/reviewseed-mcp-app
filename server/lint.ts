@@ -53,6 +53,7 @@ export const LINT_RULES: LintRule[] = [
   { id: "not-operator", domain: "operators", severity: "warning", title: "NOT can remove relevant records" },
   { id: "truncation-in-phrase", domain: "text-word", severity: "warning", title: "Truncation inside a quoted phrase" },
   { id: "field-tag-noop", domain: "text-word", severity: "warning", title: "Field tag does nothing on this source" },
+  { id: "field-tag-widened", domain: "text-word", severity: "warning", title: "Field tag widened on this source" },
   { id: "hyphenated-term", domain: "text-word", severity: "info", title: "Hyphenated term may need spelling variants" },
   { id: "very-short-keyword", domain: "text-word", severity: "info", title: "Very short keyword" },
   { id: "stopword-in-phrase", domain: "text-word", severity: "info", title: "Stopword inside a quoted phrase" },
@@ -214,6 +215,11 @@ export function lintQuery(input: LintInput): LintResult {
     // abstract-only field, so the `ab` tag has nothing to restrict to.
     if (source === "trials" && kwFields[term] === "ab") {
       push(out, "field-tag-noop", `"${term}" is tagged abstract-only, which ClinicalTrials.gov has no field for — the term ends up searching everything.`, term);
+    }
+    // PubMed has no abstract-only field either, and reads [ab] as All Fields,
+    // so the query builders emit [tiab] instead (pubmedKwTag in query.ts).
+    if (source === "pubmed" && kwFields[term] === "ab") {
+      push(out, "field-tag-widened", `"${term}" is tagged abstract-only, but PubMed has no abstract-only field and would read [ab] as All Fields — the term is searched as [tiab] (title or abstract) instead.`, term);
     }
   }
 

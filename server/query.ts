@@ -17,7 +17,16 @@ function kwTerm(term: string, kwFields: KwFields, target: Source): string {
   const tag = kwFields[term] ?? "tiab";
   if (target === "eric") return ericKwTerm(term, tag);
   if (target === "trials") return ctKwTerm(term, tag);
-  return `"${term}"[${tag}]`;
+  return `"${term}"[${pubmedKwTag(tag)}]`;
+}
+
+// PubMed has no abstract-only field: it silently reads [ab] as [All Fields]
+// (esearch querytranslation, checked 2026-12-01), which BROADENS a term the
+// user meant to narrow. The closest real field is Title/Abstract, so `ab` is
+// emitted as [tiab]; lintQuery's `field-tag-widened` rule tells the user.
+// SHARED LOGIC (twin: index.html's page-global pubmedKwTag).
+export function pubmedKwTag(tag: string): string {
+  return tag === "ab" ? "tiab" : tag;
 }
 
 function vocabTerm(term: string, target: Source): string {
