@@ -13,6 +13,7 @@ import { buildBooleanQuery, buildFrameworkQuery, FRAMEWORKS, type Pool } from ".
 import type { SearchLogEntry, TermOrigin, TermSources } from "../server/protocol.js";
 import type { Article, Source, VocabRow } from "../server/types.js";
 import { isSlowLookup, SLOW_LOOKUP_MS, SLOW_LOOKUP_NOTICE } from "../server/mesh.js";
+import { unmatchedSummary, type LookupResult, type UnmatchedReport } from "../server/lookup.js";
 
 const mcpApp = new App({ name: "ReviewSeed", version: "2.0.0-beta.1" });
 
@@ -158,6 +159,25 @@ function SeedMark({ size = 22, color = "currentColor" }: { size?: number; color?
 const tbBtn = (c: Theme) => ({ padding: "6px 14px", border: `1px solid ${c.line}`, background: c.surface, borderRadius: 4, fontSize: 12, color: c.ink2, cursor: "pointer", fontFamily: SANS, display: "inline-flex", alignItems: "center", gap: 6, letterSpacing: 0.2 } as const);
 const inputStyle = (c: Theme) => ({ width: "100%", padding: "10px 12px", background: c.surface, border: `1px solid ${c.line}`, borderRadius: 4, fontSize: 13, color: c.ink, fontFamily: SANS, boxSizing: "border-box" as const });
 const primaryBtn = (c: Theme, disabled: boolean) => ({ padding: "10px 16px", background: c.accent, color: "#fff", border: "none", borderRadius: 4, fontSize: 12.5, fontWeight: 500, letterSpacing: 0.3, cursor: disabled ? "default" : "pointer", opacity: disabled ? 0.45 : 1, fontFamily: SANS } as const);
+// Which pasted references produced no record. A status, not an error: the
+// lookup worked, and the records it did find are listed below as usual.
+function UnmatchedNotice({ c, report }: { c: Theme; report: UnmatchedReport }) {
+  return (
+    <div role="status" style={{ marginTop: 10, padding: "10px 12px", background: c.chipBg, border: `1px solid ${c.line}`, borderRadius: 3, fontSize: 12, color: c.ink2 }}>
+      <div style={{ fontWeight: 600, color: c.ink }}>{unmatchedSummary(report)}</div>
+      <ul style={{ margin: "6px 0 0", padding: 0, listStyle: "none" }}>
+        {report.unmatched.map(u => (
+          <li key={`${u.reason}:${u.text}`} style={{ marginTop: 4, lineHeight: 1.45 }}>
+            <span style={{ fontFamily: MONO, fontSize: 11.5, color: c.ink, wordBreak: "break-word" }}>{u.text}</span>
+            <span style={{ display: "block", color: c.ink3, fontSize: 11.5 }}>{u.message}</span>
+          </li>
+        ))}
+      </ul>
+      {report.unmatchedMore ? <div style={{ marginTop: 6, color: c.ink3, fontSize: 11.5 }}>…and {report.unmatchedMore} more.</div> : null}
+    </div>
+  );
+}
+
 function SectionLabel({ c, children }: { c: Theme; children: React.ReactNode }) {
   return <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: 1.4, textTransform: "uppercase", color: c.ink3, fontFamily: SANS }}>{children}</div>;
 }
@@ -665,6 +685,9 @@ function ReviewSeed() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  // Pasted entries that produced no record. Shown under the paste box so a
+  // list that comes back short says which references are missing.
+  const [unmatched, setUnmatched] = useState<UnmatchedReport | null>(null);
   const [articles, setArticles] = useState<Article[]>([]);
   const [selected, setSelected] = useState(new Set<string>());
   const [pool, setPool] = useState<Pool>({ keywords: [], mesh: [], eric: [], queries: [], ericQueries: [], ctQueries: [] });
@@ -721,6 +744,7 @@ function ReviewSeed() {
       } else if (toolName === "reviewseed_lookup") {
         setSource(src); setMode("paste"); setPasteText(toolArgs.text ?? "");
         applyResult(parsed);
+        setUnmatched(parsed.unmatched?.length ? { unmatched: parsed.unmatched, unmatchedMore: parsed.unmatchedMore } : null);
         if (parsed.articles?.length) setSelected(new Set(parsed.articles.map((a: Article) => a.pmid)));
       } else if (toolName === "reviewseed_advanced_search") {
         setSource(src); setMode("search");
@@ -735,7 +759,7 @@ function ReviewSeed() {
   }, []);
   useEffect(() => {
     if (skipNextResetRef.current) { skipNextResetRef.current = false; return; }
-    setQuery(""); setPasteText(""); setArticles([]); setSelected(new Set()); setError(""); setPage(1);
+    setQuery(""); setPasteText(""); setArticles([]); setSelected(new Set()); setError(""); setPage(1); setUnmatched(null);
   }, [source, mode]);
 
   const setField = (term: string, field: string) => setKwFields(p => ({ ...p, [term]: field }));
@@ -815,10 +839,11 @@ function ReviewSeed() {
 
   const doLookup = async () => {
     if (!pasteText.trim()) return;
-    setLoading(true); setError(""); setSelected(new Set());
+    setLoading(true); setError(""); setSelected(new Set()); setUnmatched(null);
     try {
-      const r = await callTool<{ articles: Article[]; error?: string }>("reviewseed_lookup", { source, text: pasteText });
+      const r = await callTool<LookupResult>("reviewseed_lookup", { source, text: pasteText });
       applyResult(r);
+      setUnmatched(r.unmatched?.length ? { unmatched: r.unmatched, unmatchedMore: r.unmatchedMore } : null);
       if (r.articles?.length) setSelected(new Set(r.articles.map(a => a.pmid)));
     } catch { setError("Lookup failed. Check your connection and try again."); }
     setLoading(false);
@@ -961,6 +986,7 @@ function ReviewSeed() {
           {mode === "vocab" && <VocabExplorer c={c} source={source} pool={pool} onAddKeyword={t => addToPool("keyword", t, { from: "vocab" })} onAddVocab={t => addToPool("vocab", t, { from: "vocab" })} />}
 
           {error && <div role="alert" style={{ marginTop: 10, padding: "8px 12px", background: c.errorBg, borderRadius: 3, color: c.error, fontSize: 12, fontWeight: 500 }}>{error}</div>}
+          {mode === "paste" && unmatched && <UnmatchedNotice c={c} report={unmatched} />}
         </div>
 
         {mode !== "vocab" && articles.length === 0 && !loading && (

@@ -198,7 +198,7 @@ export function createServer(): McpServer {
     "reviewseed_lookup",
     {
       title: "Look up ReviewSeed citations",
-      description: "Look up records by pasted text containing PMIDs/DOIs (PubMed), EJ/ED accession numbers (ERIC), or NCT ids (ClinicalTrials.gov); title text is a best-effort fallback for all three. Renders as an interactive result picker when the UI is available.",
+      description: "Look up records by pasted text containing PMIDs/DOIs (PubMed), EJ/ED accession numbers (ERIC), or NCT ids (ClinicalTrials.gov); title text is a best-effort fallback for all three. When part of the list produced no record, the result carries `unmatched` — each entry is either `not-found` (an identifier the source has no record for) or `unrecognised` (no identifier this source accepts, and no title match) — plus `unmatchedSummary`. Pass those on: a reference list that silently comes back short is the failure this guards against. Renders as an interactive result picker when the UI is available.",
       inputSchema: {
         source: sourceEnum,
         text: z.string().describe("Pasted reference list"),

@@ -172,6 +172,80 @@ test("lookup reports a clean message when nothing resolves", async () => {
   mock = installMockFetch([{ match: "eutils", body: esearchJson([]) }]);
   const r = payload(await call("reviewseed_lookup", { source: "pubmed", text: "nothing identifiable" }));
   assert.equal(r.error, "No articles found");
+  assert.deepEqual(r.unmatched, [
+    { text: "nothing identifiable", reason: "unrecognised", message: "No PMID or DOI recognised." },
+  ]);
+});
+
+test("lookup with every entry matched carries no unmatched report", async () => {
+  mock = installMockFetch([
+    { match: "efetch.fcgi", body: efetchXml([{ pmid: "30567716", title: "Pasted article" }]) },
+  ]);
+  const r = payload(await call("reviewseed_lookup", { source: "pubmed", text: "30567716" }));
+  assert.equal(r.articles.length, 1);
+  assert.equal("unmatched" in r, false);
+  assert.equal("unmatchedSummary" in r, false);
+});
+
+// The gap this closes: a pasted list came back one record short and nothing
+// said which line was missing.
+test("pubmed lookup names the identifier with no record and the entry it could not read", async () => {
+  mock = installMockFetch([
+    { match: "esearch.fcgi", body: esearchJson(["30567716"]) },
+    { match: "efetch.fcgi", body: efetchXml([{ pmid: "30567716", title: "Pasted article" }]) },
+  ]);
+  const r = payload(await call("reviewseed_lookup", {
+    source: "pubmed", text: "30567716\n10.1000/same-article.\n99999999\n99999999999",
+  }));
+  assert.deepEqual(r.articles.map((a: any) => a.pmid), ["30567716"]);
+  assert.deepEqual(r.unmatched, [
+    { text: "99999999", reason: "not-found", message: "PubMed has no record for 99999999." },
+    { text: "99999999999", reason: "unrecognised", message: "No PMID or DOI recognised." },
+  ]);
+  assert.equal(r.unmatchedSummary, "2 pasted entries matched nothing.");
+  // The DOI ended a sentence; the full stop must not reach PubMed.
+  const doiCall = decodeURIComponent(mock.callsMatching("esearch.fcgi")[0].url);
+  assert.ok(doiCall.includes("10.1000/same-article[doi]"), doiCall);
+});
+
+test("pubmed lookup reports a DOI that PubMed does not know", async () => {
+  mock = installMockFetch([
+    { match: "esearch.fcgi", body: esearchJson([]) },
+    { match: "efetch.fcgi", body: efetchXml([{ pmid: "30567716", title: "Pasted article" }]) },
+  ]);
+  const r = payload(await call("reviewseed_lookup", { source: "pubmed", text: "30567716\n10.9999/not-in-pubmed" }));
+  assert.deepEqual(r.unmatched, [
+    { text: "10.9999/not-in-pubmed", reason: "not-found", message: "PubMed has no record for 10.9999/not-in-pubmed." },
+  ]);
+});
+
+test("eric lookup reports a missing accession number and a DOI it cannot resolve", async () => {
+  mock = installMockFetch([{ match: "api.ies.ed.gov", body: ericJson([
+    { id: "EJ1234567", title: "Reading study", author: ["Smith, J"], subject: [], description: "", publicationdateyear: 2023, peerreviewed: "T" },
+  ], 1) }]);
+  const r = payload(await call("reviewseed_lookup", { source: "eric", text: "EJ1234567\nED999999\n10.1000/abc" }));
+  assert.deepEqual(r.articles.map((a: any) => a.pmid), ["EJ1234567"]);
+  assert.deepEqual(r.unmatched, [
+    { text: "ED999999", reason: "not-found", message: "ERIC has no record for ED999999." },
+    { text: "10.1000/abc", reason: "unrecognised", message: "No EJ or ED number recognised." },
+  ]);
+});
+
+// One filter.ids request used to carry every id with pageSize capped at 50, so
+// the 51st onward never came back. Unmatched reporting would have blamed them.
+test("trials lookup batches long id lists, and reports only ids that truly have no study", async () => {
+  const ids = Array.from({ length: 60 }, (_, i) => `NCT${String(10000000 + i)}`);
+  const study = (nctId: string) => ({ nctId, title: `Study ${nctId}`, mesh: [] });
+  mock = installMockFetch([{ match: "clinicaltrials.gov", sequence: [
+    { body: ctJson(ids.slice(0, 50).map(study), 50) },
+    { body: ctJson(ids.slice(50, 59).map(study), 9) },   // the 60th has no study
+  ] }]);
+  const r = payload(await call("reviewseed_lookup", { source: "trials", text: ids.join("\n"), detail: "brief" }));
+  assert.equal(mock.callsMatching("filter.ids").length, 2);
+  assert.equal(r.articles.length, 59);
+  assert.deepEqual(r.unmatched, [
+    { text: ids[59], reason: "not-found", message: `ClinicalTrials.gov has no record for ${ids[59]}.` },
+  ]);
 });
 
 // ── Advanced search ─────────────────────────────────────────────────────────
