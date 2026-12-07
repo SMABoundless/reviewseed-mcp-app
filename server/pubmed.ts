@@ -1,4 +1,5 @@
 import { DOMParser } from "@xmldom/xmldom";
+import { buildUnmatched, cleanDoi, withUnmatched, type LookupResult } from "./lookup.js";
 import { createLimiter, paceMs } from "./rate-limit.js";
 import type { AdvField, Article, SearchResult } from "./types.js";
 
@@ -149,25 +150,57 @@ export async function pubmedEsearchIds(term: string, retmax: number, retstart = 
 
 // PMIDs are exact; DOIs resolve via esearch's [doi] field; titles are
 // best-effort fallback via [Title].
-export async function pubmedLookup(text: string): Promise<{ articles: Article[]; error?: string }> {
+//
+// Anything pasted that produced no record is reported in `unmatched` (see
+// lookup.ts): an identifier PubMed has no record for, or an entry with no
+// identifier and no title match.
+const PMID_TAGGED = /(?:PMID|pmid)[:\s]*(\d{7,8})/g;
+const PMID_BARE_LINE = /^\s*(\d{7,8})\s*$/gm;
+const DOI = /10\.\d{4,}\/\S+/g;
+
+export async function pubmedLookup(text: string): Promise<LookupResult> {
+  const requested: string[] = [];
   const found = new Set<string>();
-  for (const m of text.matchAll(/(?:PMID|pmid)[:\s]*(\d{7,8})/g)) found.add(m[1]);
-  for (const m of text.matchAll(/^\s*(\d{7,8})\s*$/gm)) found.add(m[1]);
-  for (const m of text.matchAll(/10\.\d{4,}\/\S+/g)) {
-    const ids = await pubmedEsearchIds(`${m[0]}[doi]`, 1);
+  const addPmid = (id: string) => { if (!found.has(id)) { found.add(id); requested.push(id); } };
+  for (const m of text.matchAll(PMID_TAGGED)) addPmid(m[1]);
+  for (const m of text.matchAll(PMID_BARE_LINE)) addPmid(m[1]);
+
+  const doiToPmid = new Map<string, string | null>();
+  for (const m of text.matchAll(DOI)) {
+    const doi = cleanDoi(m[0]);
+    if (doiToPmid.has(doi)) continue;
+    const ids = await pubmedEsearchIds(`${doi}[doi]`, 1);
+    doiToPmid.set(doi, ids[0] ?? null);
+    requested.push(doi);
     if (ids[0]) found.add(ids[0]);
   }
+
+  const titleTried = new Set<string>();
+  const titleMatched = new Set<string>();
   if (!found.size) {
     const lines = text.split(/\n+/).filter(l => l.trim().length > 40);
     for (const line of lines.slice(0, 10)) {
       const t = line.replace(/^\d+\.\s*/, "").split(/[.;]\s+\d{4}/)[0].trim().slice(0, 120);
       if (t.length < 15) continue;
+      titleTried.add(line.trim());
       const ids = await pubmedEsearchIds(`${t}[Title]`, 1);
-      if (ids[0]) found.add(ids[0]);
+      if (ids[0]) { found.add(ids[0]); titleMatched.add(line.trim()); }
     }
   }
-  if (!found.size) return { articles: [], error: "No articles found" };
-  return { articles: await pubmedFetchByIds([...found]) };
+
+  const articles = found.size ? await pubmedFetchByIds([...found]) : [];
+  const have = new Set(articles.map(a => a.pmid));
+  const resolved = new Set<string>();
+  for (const id of requested) {
+    const pmid = doiToPmid.has(id) ? doiToPmid.get(id) : id;
+    if (pmid && have.has(pmid)) resolved.add(id);
+  }
+  const report = buildUnmatched({
+    text, sourceLabel: "PubMed", accepts: "PMID or DOI",
+    idPatterns: [PMID_TAGGED, PMID_BARE_LINE, DOI],
+    requested, resolved, titleTried, titleMatched,
+  });
+  return withUnmatched(articles.length ? { articles } : { articles: [], error: "No articles found" }, report);
 }
 
 export async function pubmedAuthorSearch(name: string, page: number, pageSize: number): Promise<SearchResult> {

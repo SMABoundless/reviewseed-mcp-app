@@ -1,3 +1,4 @@
+import { buildUnmatched, withUnmatched, type LookupResult } from "./lookup.js";
 import { createLimiter } from "./rate-limit.js";
 import type { AdvField, Article, SearchResult } from "./types.js";
 
@@ -60,26 +61,40 @@ export async function ericAuthorSearch(name: string, page: number, pageSize: num
 
 // EJ/ED accession numbers are reliable; titles are best-effort. The API has
 // no doi field, so DOIs in pasted text can't be resolved here.
-export async function ericLookup(text: string): Promise<{ articles: Article[]; error?: string }> {
+const ERIC_ID = /\b(E[JD]\d{5,8})\b/gi;
+
+export async function ericLookup(text: string): Promise<LookupResult> {
   const found = new Set<string>();
-  for (const m of text.matchAll(/\b(E[JD]\d{5,8})\b/gi)) found.add(m[1].toUpperCase());
+  for (const m of text.matchAll(ERIC_ID)) found.add(m[1].toUpperCase());
+  const requested = [...found];
+  const titleTried = new Set<string>();
+  const titleMatched = new Set<string>();
   if (!found.size) {
     const lines = text.split(/\n+/).filter(l => l.trim().length > 40);
     for (const line of lines.slice(0, 10)) {
       const t = line.replace(/^\d+\.\s*/, "").split(/[.;]\s+\d{4}/)[0].trim().slice(0, 120);
       if (t.length < 15) continue;
+      titleTried.add(line.trim());
       try {
         const r = await ericFetch(`search=${encodeURIComponent(`title:"${t.replace(/"/g, "")}"`)}&fields=id&rows=1`);
         const j = await r.json() as { response?: { docs?: EricDoc[] } };
         const id = j.response?.docs?.[0]?.id;
-        if (id) found.add(id);
+        if (id) { found.add(id); titleMatched.add(line.trim()); }
       } catch { /* best-effort title match; skip on failure */ }
     }
   }
-  if (!found.size) return { articles: [], error: "No records found" };
-  const idQuery = [...found].map(id => `id:${id}`).join(" OR ");
-  const { articles } = await ericSearch(idQuery, 1, found.size);
-  return { articles };
+  let articles: Article[] = [];
+  if (found.size) {
+    const idQuery = [...found].map(id => `id:${id}`).join(" OR ");
+    articles = (await ericSearch(idQuery, 1, found.size)).articles;
+  }
+  const have = new Set(articles.map(a => a.pmid.toUpperCase()));
+  const report = buildUnmatched({
+    text, sourceLabel: "ERIC", accepts: "EJ or ED number",
+    idPatterns: [ERIC_ID],
+    requested, resolved: new Set(requested.filter(id => have.has(id))), titleTried, titleMatched,
+  });
+  return withUnmatched(articles.length ? { articles } : { articles: [], error: "No records found" }, report);
 }
 
 // Every fielded prefix the Solr endpoint accepts (verified 2026-07). Solr

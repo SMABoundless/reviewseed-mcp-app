@@ -91,7 +91,7 @@ Claude / Host
 |---|---|---|
 | `reviewseed_open` | Claude | Opens the UI in the host |
 | `reviewseed_search` | UI or Claude | Search PubMed / ERIC / ClinicalTrials.gov. `detail: "brief"` drops abstracts for roughly a quarter of the size (also on lookup, advanced search and author search) |
-| `reviewseed_lookup` | UI or Claude | Resolve pasted citations to records |
+| `reviewseed_lookup` | UI or Claude | Resolve pasted citations to records. Anything that produced no record comes back in `unmatched`: an identifier the source has no record for, or an entry with no identifier it accepts |
 | `reviewseed_advanced_search` | UI or Claude | List field options, or assemble + run a multi-row field query |
 | `reviewseed_vocab_search` | UI or Claude | Search MeSH / ERIC Thesaurus by heading or synonym |
 | `reviewseed_vocab_details` | UI or Claude | Scope note, entry terms, broader/narrower for a heading. Works from the label alone; an empty scope note says why |
@@ -125,6 +125,8 @@ server/
                         pure, shared between the server tool and the browser UI's live preview
   protocol.ts           buildSearchProtocol: the serializable record every report reads
                         (pool + selections + provenance + search log), pure, injected clock
+  lookup.ts             which pasted references produced no record, and why — not-found vs.
+                        unrecognised; pure, shared by the three lookups and the paste panel
   libkey.ts             LibKey.io full-text URLs. Universal form only — the library-pinned
                         form would override each reader's own institution
   crosswalk.ts          MeSH -> ERIC candidates with tiered confidence. Only a shared label rates

@@ -1,3 +1,4 @@
+import { buildUnmatched, withUnmatched, type LookupResult } from "./lookup.js";
 import { createLimiter } from "./rate-limit.js";
 import type { AdvField, Article, SearchResult } from "./types.js";
 
@@ -103,26 +104,46 @@ export async function ctAuthorSearch(name: string): Promise<SearchResult> {
 }
 
 // NCT accession numbers are exact; titles are best-effort.
-export async function ctLookup(text: string): Promise<{ articles: Article[]; error?: string }> {
+const NCT_ID = /\b(NCT\d{8})\b/gi;
+// filter.ids is sent in batches: one request would silently drop everything
+// past its page size, and those ids would then be reported as not found.
+const CT_LOOKUP_BATCH = 50;
+
+export async function ctLookup(text: string): Promise<LookupResult> {
   const found = new Set<string>();
-  for (const m of text.matchAll(/\b(NCT\d{8})\b/gi)) found.add(m[1].toUpperCase());
+  for (const m of text.matchAll(NCT_ID)) found.add(m[1].toUpperCase());
+  const requested = [...found];
+  const titleTried = new Set<string>();
+  const titleMatched = new Set<string>();
   if (!found.size) {
     const lines = text.split(/\n+/).filter(l => l.trim().length > 40);
     for (const line of lines.slice(0, 10)) {
       const t = line.replace(/^\d+\.\s*/, "").trim().slice(0, 120);
       if (t.length < 15) continue;
+      titleTried.add(line.trim());
       try {
         const r = await ctFetch(`query.titles=${encodeURIComponent('"' + t.replace(/"/g, "") + '"')}&fields=NCTId&pageSize=1`);
         const j = await r.json() as { studies?: any[] };
         const id = j.studies?.[0]?.protocolSection?.identificationModule?.nctId;
-        if (id) found.add(id);
+        if (id) { found.add(id); titleMatched.add(line.trim()); }
       } catch { /* best-effort title match; skip on failure */ }
     }
   }
-  if (!found.size) return { articles: [], error: "No studies found" };
-  const r = await ctFetch(`filter.ids=${[...found].join(",")}&fields=${CT_FIELDS}&pageSize=${Math.min(found.size, 50)}`);
-  const j = await r.json() as { studies?: any[] };
-  return { articles: (j.studies ?? []).map(parseCtStudy) };
+  const ids = [...found];
+  const articles: Article[] = [];
+  for (let i = 0; i < ids.length; i += CT_LOOKUP_BATCH) {
+    const batch = ids.slice(i, i + CT_LOOKUP_BATCH);
+    const r = await ctFetch(`filter.ids=${batch.join(",")}&fields=${CT_FIELDS}&pageSize=${batch.length}`);
+    const j = await r.json() as { studies?: any[] };
+    articles.push(...(j.studies ?? []).map(parseCtStudy));
+  }
+  const have = new Set(articles.map(a => a.pmid.toUpperCase()));
+  const report = buildUnmatched({
+    text, sourceLabel: "ClinicalTrials.gov", accepts: "NCT number",
+    idPatterns: [NCT_ID],
+    requested, resolved: new Set(requested.filter(id => have.has(id))), titleTried, titleMatched,
+  });
+  return withUnmatched(articles.length ? { articles } : { articles: [], error: "No studies found" }, report);
 }
 
 // Each maps to a verified Essie AREA[] operator.
