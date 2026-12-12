@@ -17,7 +17,7 @@
 // So no flag is not a clean bill of health.
 //
 // MCP-only for now: the website has no twin of this file.
-import type { Article } from "./types.js";
+import type { Article, Source } from "./types.js";
 
 export type FlagKind = "retracted" | "retraction-notice" | "concern-notice" | "withdrawn";
 
@@ -70,6 +70,21 @@ export function recordFlags(record: Partial<Pick<Article, "pubtypes" | "title">>
   if (stamp === "withdrawn") kinds.add("withdrawn");
   // Fixed order, worst first, whatever order the publication types came in
   return (Object.keys(FLAGS) as FlagKind[]).filter(k => kinds.has(k)).map(k => FLAGS[k]);
+}
+
+/**
+ * What to tell a reader about a source whose records cannot be checked, so a
+ * list with no badges is not read as a list with no retractions. null for
+ * PubMed, where publication types are checked.
+ */
+export function flagCoverageNote(source: Source): string | null {
+  if (source === "eric") {
+    return "Retraction status is not checked for ERIC: its records do not say whether a publication has been retracted.";
+  }
+  if (source === "trials") {
+    return "Retraction status is not checked for ClinicalTrials.gov: a registration is not a publication, and a retracted paper reporting a trial is not marked here. A trial's own status, such as Withdrawn, is on its card.";
+  }
+  return null;
 }
 
 /** True when the record itself has been pulled, as opposed to being a notice about another. */
