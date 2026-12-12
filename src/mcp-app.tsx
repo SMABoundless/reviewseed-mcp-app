@@ -14,6 +14,9 @@ import type { SearchLogEntry, TermOrigin, TermSources } from "../server/protocol
 import type { Article, Source, VocabRow } from "../server/types.js";
 import { isSlowLookup, SLOW_LOOKUP_MS, SLOW_LOOKUP_NOTICE } from "../server/mesh.js";
 import { unmatchedSummary, type LookupResult, type UnmatchedReport } from "../server/lookup.js";
+import { copyText } from "./copy.js";
+import { foldKey, recallFold, rememberFold, startsOpen } from "./fold-state.js";
+import { NO_RESULTS, summarize, type PanelSummary } from "./fold-summary.js";
 
 const mcpApp = new App({ name: "ReviewSeed", version: "2.0.0-beta.1" });
 
@@ -240,12 +243,74 @@ function Chip({ c, term, type, selected, onClick, draggable, onDragStart, field,
   );
 }
 
+// ── Fold strip — the line at the top of the panel. Clicking it anywhere folds
+// the panel to this one line, or opens it again. Folded, it says which source,
+// what was asked, the headline result and the pool size, so panels in a long
+// conversation can be told apart without opening them. Open, the panel below
+// says all that itself, so the strip keeps only its label and title. Same
+// behaviour as the OpenAlex MCP app's FoldStrip.
+const BODY_ID = "reviewseed-body";
+const stripStyle = (c: Theme): React.CSSProperties => ({
+  display: "flex", alignItems: "baseline", gap: 10, width: "100%", padding: "8px 12px", background: c.surface,
+  border: `1px solid ${c.line}`, borderRadius: 4, color: c.ink, fontFamily: SANS, fontSize: 12.5, textAlign: "left",
+});
+const stripLabelStyle = (c: Theme): React.CSSProperties => ({
+  flex: "0 0 auto", padding: "2px 6px", background: c.accentSoft, color: c.accent, borderRadius: 3,
+  fontFamily: MONO, fontSize: 11, fontWeight: 500, letterSpacing: 0.5, textTransform: "uppercase",
+});
+const stripTitleStyle = (c: Theme): React.CSSProperties => ({
+  fontFamily: SERIF, fontSize: 14, fontWeight: 500, color: c.ink, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+});
+function FoldStrip({ c, summary, open, onToggle, buttonRef }: { c: Theme; summary: PanelSummary; open: boolean; onToggle: () => void; buttonRef?: React.Ref<HTMLButtonElement> }) {
+  return (
+    <button type="button" ref={buttonRef} onClick={onToggle} aria-expanded={open} aria-controls={BODY_ID} style={{ ...stripStyle(c), cursor: "pointer" }}>
+      <span aria-hidden="true" style={{ flex: "0 0 auto", color: c.ink3, fontSize: 11, width: 10 }}>{open ? "▾" : "▸"}</span>
+      <span style={stripLabelStyle(c)}>{summary.label}</span>
+      <span style={{ flex: "1 1 auto", minWidth: 0, display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "2px 10px" }}>
+        <span style={stripTitleStyle(c)} title={summary.title}>{summary.title}</span>
+        {!open && summary.facts.length > 0 && (
+          <span style={{ color: c.ink2, fontVariantNumeric: "tabular-nums" }}>{summary.facts.join(" · ")}</span>
+        )}
+        {!open && summary.alerts.map(a => (
+          <span key={a.text} style={{ padding: "1px 6px", borderRadius: 3, fontSize: 11, fontWeight: 500, background: a.tone === "bad" ? c.errorBg : c.ctSoft, color: a.tone === "bad" ? c.error : c.ct }}>{a.text}</span>
+        ))}
+      </span>
+      {/* The button's expanded state already tells a screen reader this */}
+      <span aria-hidden="true" style={{ flex: "0 0 auto", color: c.accent, fontSize: 11.5, fontWeight: 500 }}>{open ? "Hide" : "Show"}</span>
+    </button>
+  );
+}
+/** The same strip before the host has said which tool call made this panel. */
+function FoldStripStatic({ c, title }: { c: Theme; title: string }) {
+  return (
+    <div role="status" aria-busy="true" style={stripStyle(c)}>
+      <span style={stripLabelStyle(c)}>ReviewSeed</span>
+      <span style={stripTitleStyle(c)}>{title}</span>
+    </div>
+  );
+}
+
 // ── Query output box — matches the site's near-black code block ───────────────
 // MCP Apps render in a sandboxed iframe: raw window.open() is blocked, so
 // opening an external link must go through the host via app.openLink(). The
 // host may still deny it (user preference/security policy) — surface that
 // instead of silently doing nothing.
-function QueryBox({ c, query, copied, onCopy, source }: { c: Theme; query: string; copied: boolean; onCopy: () => void; source: Source }) {
+type CopyState = "idle" | "copied" | "failed";
+// Claude Desktop refuses navigator.clipboard.writeText inside a panel even
+// with the clipboardWrite permission declared, so copyText copies by selection
+// first. When both routes fail the button says so instead of doing nothing.
+function useCopy(): [CopyState, (text: string) => Promise<void>] {
+  const [state, setState] = useState<CopyState>("idle");
+  const copy = async (text: string) => {
+    const ok = await copyText(text);
+    setState(ok ? "copied" : "failed");
+    if (ok) setTimeout(() => setState("idle"), 2000);
+  };
+  return [state, copy];
+}
+
+function QueryBox({ c, query, copyState, onCopy, source }: { c: Theme; query: string; copyState: CopyState; onCopy: () => void; source: Source }) {
+  const copied = copyState === "copied";
   const [linkError, setLinkError] = useState(false);
   const run = async () => {
     setLinkError(false);
@@ -270,6 +335,7 @@ function QueryBox({ c, query, copied, onCopy, source }: { c: Theme; query: strin
           style={{ padding: "9px 18px", background: "transparent", color: c.accent, border: `1px solid ${c.accent}`, borderRadius: 3, fontSize: 12, cursor: "pointer", fontFamily: SANS, fontWeight: 500, letterSpacing: 0.3 }}>
           Run in {SOURCE_LABEL[source]}
         </button>
+        {copyState === "failed" && <div role="alert" style={{ fontSize: 11.5, color: c.error, alignSelf: "center" }}>Copying was blocked here — select the string above and copy it by hand.</div>}
         {linkError && <div role="alert" style={{ fontSize: 11.5, color: c.error, alignSelf: "center" }}>Host blocked opening the link — copy the string above and paste it into {SOURCE_LABEL[source]} directly.</div>}
       </div>
     </div>
@@ -533,7 +599,7 @@ function BooleanBuilder({ c, source, pool, kwFields, onFieldChange }: BuilderPro
   const [kwOp, setKwOp] = useState<"OR" | "AND">("OR");
   const [vocabOp, setVocabOp] = useState<"OR" | "AND">("OR");
   const [joinOp, setJoinOp] = useState<"AND" | "OR">("OR");
-  const [copied, setCopied] = useState(false);
+  const [copyState, copyQuery] = useCopy();
 
   const toggle = (setter: React.Dispatch<React.SetStateAction<Set<string>>>) => (t: string) =>
     setter(p => { const n = new Set(p); n.has(t) ? n.delete(t) : n.add(t); return n; });
@@ -544,7 +610,7 @@ function BooleanBuilder({ c, source, pool, kwFields, onFieldChange }: BuilderPro
 
   const subPool: Pool = { ...pool, keywords: [...selKw], mesh: source !== "eric" ? [...selVocab] : [], eric: source === "eric" ? [...selVocab] : [], queries: source === "pubmed" ? [...selQ] : [], ericQueries: source === "eric" ? [...selQ] : [], ctQueries: source === "trials" ? [...selQ] : [] };
   const query = buildBooleanQuery(subPool, kwFields, { kwOp, vocabOp, joinOp }, source);
-  const copy = async () => { try { await navigator.clipboard.writeText(query); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* clipboard unavailable */ } };
+  const copy = () => copyQuery(query);
   const opSelect = { fontSize: 12, fontFamily: SANS, borderRadius: 4, border: `1px solid ${c.line}`, padding: "3px 6px", color: c.ink, background: c.surface } as const;
 
   return (
@@ -575,7 +641,7 @@ function BooleanBuilder({ c, source, pool, kwFields, onFieldChange }: BuilderPro
           <label style={{ fontSize: 11, fontFamily: SANS, color: c.ink2 }}>Join <select value={joinOp} onChange={e => setJoinOp(e.target.value as any)} style={opSelect}><option>AND</option><option>OR</option></select></label>
         </div>
       )}
-      {query && <QueryBox c={c} query={query} copied={copied} onCopy={copy} source={source} />}
+      {query && <QueryBox c={c} query={query} copyState={copyState} onCopy={copy} source={source} />}
     </div>
   );
 }
@@ -586,7 +652,7 @@ function FrameworkBuilder({ c, source, pool, kwFields }: BuilderProps) {
   const [buckets, setBuckets] = useState<BucketMap>({});
   const [customBuckets, setCustomBuckets] = useState<CustomBucket[]>([{ key: "c1", label: "Concept 1" }, { key: "c2", label: "Concept 2" }, { key: "c3", label: "Concept 3" }]);
   const [dragTerm, setDragTerm] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copyState, copyQuery] = useCopy();
 
   const fw = fwKey === "Custom" ? { ...FRAMEWORKS.Custom, buckets: customBuckets } : FRAMEWORKS[fwKey];
   const vocabPool = source === "eric" ? pool.eric : pool.mesh;
@@ -615,7 +681,7 @@ function FrameworkBuilder({ c, source, pool, kwFields }: BuilderProps) {
   };
 
   const query = buildFrameworkQuery(fwKey === "Custom" ? "Custom" : fwKey, buckets, pool, kwFields, source);
-  const copy = async () => { try { await navigator.clipboard.writeText(query.replace(/\n/g, " ")); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* clipboard unavailable */ } };
+  const copy = () => copyQuery(query.replace(/\n/g, " "));
   const termType = (t: string): ChipType => pool.keywords.includes(t) ? "keyword" : vocabPool.includes(t) ? vocabType : "query";
 
   const addCustomBucket = () => customBuckets.length < 6 && setCustomBuckets(p => [...p, { key: `c${p.length + 1}`, label: `Concept ${p.length + 1}` }]);
@@ -666,7 +732,7 @@ function FrameworkBuilder({ c, source, pool, kwFields }: BuilderProps) {
       </div>
       {fwKey === "Custom" && customBuckets.length < 6 && <button onClick={addCustomBucket} style={{ ...tbBtn(c), marginBottom: 10 }}>+ Add concept</button>}
 
-      {query && <QueryBox c={c} query={query} copied={copied} onCopy={copy} source={source} />}
+      {query && <QueryBox c={c} query={query} copyState={copyState} onCopy={copy} source={source} />}
     </div>
   );
 }
@@ -701,6 +767,23 @@ function ReviewSeed() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [synPanel, setSynPanel] = useState<SynPanelState | null>(null);
   const [synExpanded, setSynExpanded] = useState<{ bt?: boolean; nt?: boolean }>({});
+
+  // Folding. null until the host has said which tool call made this panel:
+  // a search, lookup or advanced search starts folded to one strip, the
+  // workspace opener starts open, and a choice made earlier for this same call
+  // is restored. With no host at all (the page opened on its own) it is open.
+  const [open, setOpen] = useState<boolean | null>(() => (window.parent === window ? true : null));
+  const foldKeyRef = useRef<string | null>(null);
+  const stripRef = useRef<HTMLButtonElement>(null);
+  const applyOpen = (next: boolean) => { setOpen(next); rememberFold(foldKeyRef.current, next); };
+  /** Folding from the foot of the panel puts the reader back at the strip */
+  const hideFromFoot = () => { applyOpen(false); stripRef.current?.focus(); window.scrollTo({ top: 0 }); };
+  const settleFold = () => {
+    const info = mcpApp.getHostContext()?.toolInfo;
+    const toolName = info?.tool?.name;
+    foldKeyRef.current = toolName ? foldKey(toolName, info?.id) : null;
+    setOpen(cur => cur ?? recallFold(foldKeyRef.current) ?? startsOpen(toolName, document.documentElement.dataset.viewsStart));
+  };
 
   // Session-aware open: reviewseed_search/lookup/advanced_search share
   // reviewseed_open's ui:// resource (the SDK's documented multi-tool-one-
@@ -755,7 +838,10 @@ function ReviewSeed() {
 
     mcpApp.ontoolinput = params => { toolArgs = params.arguments; tryApply(); };
     mcpApp.ontoolresult = params => { toolResult = params; tryApply(); };
-    mcpApp.connect().then(tryApply).catch(() => { /* no host bridge available; tryApply's toolName guard already no-ops safely */ });
+    mcpApp.connect().then(() => { settleFold(); tryApply(); }).catch(() => { settleFold(); /* no host bridge available; tryApply's toolName guard already no-ops safely */ });
+    // A host that never answers must not leave the panel stuck on "Loading…"
+    const giveUp = setTimeout(() => setOpen(cur => cur ?? true), 3000);
+    return () => clearTimeout(giveUp);
   }, []);
   useEffect(() => {
     if (skipNextResetRef.current) { skipNextResetRef.current = false; return; }
@@ -823,7 +909,7 @@ function ReviewSeed() {
     if (r.error) { setError(r.error); setArticles([]); return; }
     setArticles(r.articles); setTotal(r.total ?? r.articles.length);
     if (log) setSearchLog(l => [...l, { at: new Date().toISOString(), source: log.source, query: log.query, total: r.total ?? r.articles.length }]);
-    if (!r.articles.length) setError("No results found.");
+    if (!r.articles.length) setError(NO_RESULTS);
   };
 
   // Explicit-args variant so the initial-hydration effect (which fires before
@@ -886,8 +972,23 @@ function ReviewSeed() {
 
   const totalHarvested = pool.keywords.length + pool.mesh.length + pool.eric.length + pool.queries.length + pool.ericQueries.length + pool.ctQueries.length;
 
+  const summary = summarize({
+    sourceLabel: SOURCE_LABEL[source], vocabLabel: source === "eric" ? "Thesaurus" : "MeSH", mode, query,
+    shown: articles.length, total, page, loading, error,
+    unmatched: unmatched ? unmatched.unmatched.length + (unmatched.unmatchedMore ?? 0) : 0,
+    poolSize: totalHarvested,
+  });
+
   return (
-    <div style={{ minHeight: "100vh", background: c.bg, color: c.ink, fontFamily: SANS }}>
+    // A folded panel is one strip, so it must not claim the frame's full height
+    <div style={{ minHeight: open ? "100vh" : undefined, background: c.bg, color: c.ink, fontFamily: SANS }}>
+      <div style={{ padding: open ? "10px 18px 0" : "6px 8px" }}>
+        {open === null
+          ? <FoldStripStatic c={c} title="Loading…" />
+          : <FoldStrip c={c} summary={summary} open={open} onToggle={() => applyOpen(!open)} buttonRef={stripRef} />}
+      </div>
+      {/* Hidden, not removed: the pool, ticked records and the page reached survive folding */}
+      <div id={BODY_ID} hidden={!open}>
       {guideOpen && (
         <div role="dialog" aria-modal="true" aria-labelledby="guide-title" style={{ position: "fixed", inset: 0, zIndex: 1000, display: "flex", alignItems: "flex-start", justifyContent: "center", background: dark ? "rgba(0,0,0,0.65)" : "rgba(20,17,13,0.45)", padding: "40px 16px 24px", overflowY: "auto" }}>
           <div style={{ background: c.surface, borderRadius: 6, width: "100%", maxWidth: 680, border: `1px solid ${c.line}`, boxShadow: "0 24px 80px rgba(0,0,0,0.25)" }}>
@@ -1100,9 +1201,12 @@ function ReviewSeed() {
         </section>
       </main>
 
-      <footer style={{ padding: "16px 18px 24px", borderTop: `1px solid ${c.line}`, fontSize: 11, color: c.ink3, fontFamily: SANS }}>
-        ReviewSeed MCP App · queries PubMed, ClinicalTrials.gov, and ERIC's public APIs directly · no data is stored
+      <footer style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", padding: "16px 18px 24px", borderTop: `1px solid ${c.line}`, fontSize: 11, color: c.ink3, fontFamily: SANS }}>
+        <span>ReviewSeed MCP App · queries PubMed, ClinicalTrials.gov, and ERIC's public APIs directly · no data is stored</span>
+        {/* The panel is long, so folding it should not mean scrolling back up */}
+        <button type="button" onClick={hideFromFoot} aria-label="Hide this panel" style={tbBtn(c)}>▴ Hide</button>
       </footer>
+      </div>
     </div>
   );
 }

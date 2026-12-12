@@ -283,6 +283,17 @@ Optional: set `NCBI_API_KEY` (free, from your [NCBI account settings](https://ac
 in the server's environment to raise PubMed's limit to 10 req/sec — the server then paces at ~9/sec instead of ~2.85.
 For Claude Desktop, add it under the `"reviewseed"` entry's `"env"` in `claude_desktop_config.json`. Unset, nothing changes.
 
+### Folded panels
+
+A conversation that runs several searches fills with panels. Panels opened by `reviewseed_search`,
+`reviewseed_lookup` and `reviewseed_advanced_search` start folded to one line: the source, what was asked, the
+record count, the size of the term pool, and a flag when nothing was found or pasted entries went unmatched.
+Click the line to open the panel or fold it again; the pool, ticked records and the page reached are kept, and the
+choice is remembered for that panel where the host allows storage. `reviewseed_open` always starts open.
+
+Set `REVIEWSEED_VIEWS_START=open` in the server's environment (the same `"env"` block) to make every panel start
+open instead.
+
 ---
 
 ## License

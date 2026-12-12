@@ -9,6 +9,7 @@ import { meshVocabSearch } from "./server/mesh.js";
 import { pubmedLookup, pubmedSearch } from "./server/pubmed.js";
 import { ctLookup, ctSearch } from "./server/trials.js";
 import type { Source } from "./server/types.js";
+import { viewSettings } from "./server/view-settings.js";
 
 // Manually set CORS headers — cors() middleware doesn't apply through createMcpExpressApp
 function setCors(res: Response): void {
@@ -124,6 +125,9 @@ async function startStdioServer(): Promise<void> {
 }
 
 async function main() {
+  // stderr, so the stdio transport's stdout stays clean
+  const views = viewSettings();
+  if (views.warning) console.error(`Warning: ${views.warning}`);
   if (process.argv.includes("--stdio")) {
     await startStdioServer();
   } else {
