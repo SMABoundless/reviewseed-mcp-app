@@ -1,0 +1,112 @@
+{
+  "_comment": [
+    "CANONICAL cross-repo fixtures for the unmatched-entry report of a citation lookup.",
+    "",
+    "Run through BOTH implementations:",
+    "  - MCP app: server/lookup.ts (tests/unit/lookup-parity.test.ts)",
+    "  - Website: index.html's page-globals splitEntries / buildUnmatched /",
+    "    unmatchedSummary (verify-parity.mjs)",
+    "",
+    "A lookup that returns 38 records for a 40-item list is only useful if it says",
+    "which two are missing. THE LOAD-BEARING RULE is that nothing pasted goes",
+    "unaccounted for: every entry either produced a record or is listed, once, with",
+    "the reason. Two reasons, because they call for different fixes:",
+    "  not-found     an identifier the source has no record for",
+    "  unrecognised  no identifier this source accepts, and no title match",
+    "",
+    "Regular expressions are written as { source, flags } and rebuilt by each side.",
+    "The `g` flag is on them deliberately: the REGRESSION case is that a global",
+    "pattern keeps its position between tests, which once made every second",
+    "identical entry read as unrecognised.",
+    "",
+    "Sets are written as arrays. How each source FINDS identifiers and titles is",
+    "not pinned here: the two repos' lookups differ in orchestration by design.",
+    "This pins what is reported once the outcome is known."
+  ],
+  "version": 1,
+  "cap": 50,
+  "split": [
+    { "name": "one entry per line when the list has no blank lines", "text": "30567716\r\n  12345678 \n\n", "expected": ["30567716", "12345678"] },
+    { "name": "blank lines separate references, so a wrapped reference stays one entry", "text": "Smith J. A long title that wraps\nonto a second line. 2020.\n\nJones K. Another reference. 2021.", "expected": ["Smith J. A long title that wraps\nonto a second line. 2020.", "Jones K. Another reference. 2021."] },
+    { "name": "a blank line holding only spaces still separates", "text": "first reference\n  \t \nsecond reference", "expected": ["first reference", "second reference"] },
+    { "name": "empty text has no entries", "text": "  \n\n ", "expected": [] }
+  ],
+  "unmatched": [
+    {
+      "name": "an identifier with no record is not-found; one with a record is not listed",
+      "input": { "text": "30567716\n99999999", "sourceLabel": "PubMed", "accepts": "PMID or DOI",
+        "idPatterns": [{ "source": "^\\s*(\\d{7,8})\\s*$", "flags": "gm" }, { "source": "10\\.\\d{4,}\\/\\S+", "flags": "g" }],
+        "requested": ["30567716", "99999999"], "resolved": ["30567716"] },
+      "expected": { "unmatched": [{ "text": "99999999", "reason": "not-found", "message": "PubMed has no record for 99999999." }] }
+    },
+    {
+      "name": "an entry with no identifier is unrecognised",
+      "input": { "text": "30567716\nSmith J. A reference with no identifier in it at all. 2020.", "sourceLabel": "PubMed", "accepts": "PMID or DOI",
+        "idPatterns": [{ "source": "^\\s*(\\d{7,8})\\s*$", "flags": "gm" }, { "source": "10\\.\\d{4,}\\/\\S+", "flags": "g" }],
+        "requested": ["30567716"], "resolved": ["30567716"] },
+      "expected": { "unmatched": [{ "text": "Smith J. A reference with no identifier in it at all. 2020.", "reason": "unrecognised", "message": "No PMID or DOI recognised." }] }
+    },
+    {
+      "name": "an unrecognised entry says when a title search was tried for it",
+      "input": { "text": "Smith J. A reference with no identifier in it at all. 2020.", "sourceLabel": "PubMed", "accepts": "PMID or DOI",
+        "idPatterns": [{ "source": "^\\s*(\\d{7,8})\\s*$", "flags": "gm" }],
+        "requested": [], "resolved": [], "titleTried": ["Smith J. A reference with no identifier in it at all. 2020."] },
+      "expected": { "unmatched": [{ "text": "Smith J. A reference with no identifier in it at all. 2020.", "reason": "unrecognised", "message": "No PMID or DOI recognised, and no PubMed record matched it as a title." }] }
+    },
+    {
+      "name": "an entry matched by title is not listed",
+      "input": { "text": "Smith J. A reference matched on its title alone, no id. 2020.", "sourceLabel": "PubMed", "accepts": "PMID or DOI",
+        "idPatterns": [{ "source": "^\\s*(\\d{7,8})\\s*$", "flags": "gm" }],
+        "requested": [], "resolved": [],
+        "titleTried": ["Smith J. A reference matched on its title alone, no id. 2020."],
+        "titleMatched": ["Smith J. A reference matched on its title alone, no id. 2020."] },
+      "expected": { "unmatched": [] }
+    },
+    {
+      "name": "an entry whose identifier was not found is reported once, as not-found",
+      "input": { "text": "PMID 99999999 Smith J. Some title.", "sourceLabel": "PubMed", "accepts": "PMID or DOI",
+        "idPatterns": [{ "source": "(?:PMID|pmid)[:\\s]*(\\d{7,8})", "flags": "g" }],
+        "requested": ["99999999"], "resolved": [] },
+      "expected": { "unmatched": [{ "text": "99999999", "reason": "not-found", "message": "PubMed has no record for 99999999." }] }
+    },
+    {
+      "name": "REGRESSION: global id patterns are safe to reuse across entries",
+      "input": { "text": "30567716\n30567717\n30567718", "sourceLabel": "PubMed", "accepts": "PMID or DOI",
+        "idPatterns": [{ "source": "^\\s*(\\d{7,8})\\s*$", "flags": "gm" }],
+        "requested": ["30567716", "30567717", "30567718"], "resolved": ["30567716", "30567717", "30567718"] },
+      "expected": { "unmatched": [] }
+    },
+    {
+      "name": "a repeated bad identifier or entry is listed once, identifiers first",
+      "input": { "text": "nonsense\nnonsense\n99999999", "sourceLabel": "PubMed", "accepts": "PMID or DOI",
+        "idPatterns": [{ "source": "^\\s*(\\d{7,8})\\s*$", "flags": "gm" }],
+        "requested": ["99999999", "99999999"], "resolved": [] },
+      "expected": { "unmatched": [
+        { "text": "99999999", "reason": "not-found", "message": "PubMed has no record for 99999999." },
+        { "text": "nonsense", "reason": "unrecognised", "message": "No PMID or DOI recognised." }
+      ] }
+    },
+    {
+      "name": "ERIC wording, and a wrapped reference is listed on one line",
+      "input": { "text": "EJ1234567\n\nJones K. A reference that wraps\nonto a second line. 2021.", "sourceLabel": "ERIC", "accepts": "EJ or ED number",
+        "idPatterns": [{ "source": "\\b(E[JD]\\d{5,8})\\b", "flags": "gi" }],
+        "requested": ["EJ1234567"], "resolved": [] },
+      "expected": { "unmatched": [
+        { "text": "EJ1234567", "reason": "not-found", "message": "ERIC has no record for EJ1234567." },
+        { "text": "Jones K. A reference that wraps onto a second line. 2021.", "reason": "unrecognised", "message": "No EJ or ED number recognised." }
+      ] }
+    },
+    {
+      "name": "ClinicalTrials.gov wording, with an identifier inside a sentence",
+      "input": { "text": "See NCT01420705 and also NCT09999999.", "sourceLabel": "ClinicalTrials.gov", "accepts": "NCT number",
+        "idPatterns": [{ "source": "\\b(NCT\\d{8})\\b", "flags": "gi" }],
+        "requested": ["NCT01420705", "NCT09999999"], "resolved": ["NCT01420705"] },
+      "expected": { "unmatched": [{ "text": "NCT09999999", "reason": "not-found", "message": "ClinicalTrials.gov has no record for NCT09999999." }] }
+    }
+  ],
+  "summaries": [
+    { "name": "nothing unmatched says nothing", "report": { "unmatched": [] }, "expected": "" },
+    { "name": "one entry is singular", "report": { "unmatched": [{ "text": "x", "reason": "not-found", "message": "" }] }, "expected": "1 pasted entry matched nothing." },
+    { "name": "entries past the cap are counted", "report": { "unmatched": [{ "text": "x", "reason": "not-found", "message": "" }, { "text": "y", "reason": "not-found", "message": "" }], "unmatchedMore": 7 }, "expected": "9 pasted entries matched nothing." }
+  ]
+}

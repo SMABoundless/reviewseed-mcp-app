@@ -12,6 +12,12 @@
 //
 // Pure: no network, no clock. Each source adapter does its own fetching and
 // hands the outcome here.
+//
+// SHARED LOGIC. The website has a behavioral twin (index.html's page-globals
+// splitEntries / buildUnmatched / unmatchedSummary) and both run
+// tests/fixtures/lookup-parity.json. Change the fixture first, then both.
+// How each source finds identifiers and titles is NOT shared: the two repos'
+// lookups differ in orchestration by design.
 
 import type { Article } from "./types.js";
 
