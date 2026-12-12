@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isPulled, pulledSummary, recordFlags, withFlags } from "../../server/flags.js";
+import { flagCoverageNote, isPulled, pulledSummary, recordFlags, withFlags } from "../../server/flags.js";
 import type { Article } from "../../server/types.js";
 
 const article = (over: Partial<Article> = {}): Article => ({
@@ -69,4 +69,10 @@ test("a result holding only a notice marks it but has no pulled summary", () => 
   const r = withFlags({ articles: [article({ pubtypes: ["Retraction of Publication"] })] }) as any;
   assert.equal("flaggedSummary" in r, false);
   assert.equal(r.articles[0].flags[0].kind, "retraction-notice");
+});
+
+test("sources whose records cannot be checked say so; PubMed, which is checked, says nothing", () => {
+  assert.equal(flagCoverageNote("pubmed"), null);
+  assert.match(flagCoverageNote("eric") ?? "", /not checked for ERIC/);
+  assert.match(flagCoverageNote("trials") ?? "", /not checked for ClinicalTrials\.gov/);
 });

@@ -307,7 +307,7 @@ retracted seed is harvested only on purpose, and a folded panel shows the count.
 
 This reads only what the record itself says. ERIC and ClinicalTrials.gov records carry no publication types, and
 an article that an expression of concern was published *about* is not detected, so no badge is not proof that a
-record is sound.
+record is sound. The panel says so above ERIC and ClinicalTrials.gov results.
 
 ### Exporting records from the panel
 

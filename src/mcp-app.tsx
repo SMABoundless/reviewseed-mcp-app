@@ -15,7 +15,7 @@ import type { Article, Source, VocabRow } from "../server/types.js";
 import { isSlowLookup, SLOW_LOOKUP_MS, SLOW_LOOKUP_NOTICE } from "../server/mesh.js";
 import { unmatchedSummary, type LookupResult, type UnmatchedReport } from "../server/lookup.js";
 import { buildExportFile, type ExportFile, type ExportFormat } from "../server/export-file.js";
-import { isPulled, pulledSummary, recordFlags } from "../server/flags.js";
+import { flagCoverageNote, isPulled, pulledSummary, recordFlags } from "../server/flags.js";
 import { copyText } from "./copy.js";
 import { foldKey, recallFold, rememberFold, startsOpen } from "./fold-state.js";
 import { NO_RESULTS, summarize, type PanelSummary } from "./fold-summary.js";
@@ -1196,6 +1196,10 @@ function ReviewSeed() {
               <div role="status" style={{ marginBottom: 12, padding: "8px 12px", background: c.errorBg, color: c.error, borderRadius: 3, fontSize: 12, fontWeight: 500, lineHeight: 1.5 }}>
                 {pulledSummary(articles)}{mode === "paste" ? " A lookup leaves such records unticked; tick one by hand to harvest or export it." : " Each is marked below."}
               </div>
+            )}
+            {/* No badges on these sources means "not checked", not "none retracted" */}
+            {flagCoverageNote(source) && (
+              <p style={{ margin: "0 0 12px", fontSize: 11.5, color: c.ink3, lineHeight: 1.5 }}>{flagCoverageNote(source)}</p>
             )}
             <ExportBar c={c} records={articles.filter(a => selected.has(a.pmid))} source={source} />
             {articles.map(a => {
