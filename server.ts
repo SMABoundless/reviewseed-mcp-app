@@ -31,6 +31,7 @@ import {
 } from "./server/pubmed.js";
 import { buildBooleanQuery, buildFrameworkQuery, FRAMEWORKS, isFullyWrapped, matrixCellQuery, restrictToIds } from "./server/query.js";
 import type { Article, Source } from "./server/types.js";
+import { viewSettings, withViewSettings } from "./server/view-settings.js";
 
 // When compiled, server.js lives inside dist/ alongside mcp-app.html
 const DIST_DIR = import.meta.dirname.endsWith("dist")
@@ -986,7 +987,8 @@ export function createServer(): McpServer {
         contents: [{
           uri: RESOURCE_URI,
           mimeType: RESOURCE_MIME_TYPE,
-          text: html,
+          // The page carries the installation's choice of folded or open panels
+          text: withViewSettings(html, viewSettings().start),
           _meta: {
             ui: {
               csp: {
