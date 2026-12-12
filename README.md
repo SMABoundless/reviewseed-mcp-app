@@ -203,7 +203,8 @@ Outputs:
 
 ```bash
 npm run build && npm run preview   # writes dist/preview/*.html
-open dist/preview/all.html         # every state stacked, as in a chat; add #open for panels that start open
+open dist/preview/all.html         # every state stacked, as in a chat; add #open for panels that start open,
+                                   # #save for a host that accepts downloads, or #open-save for both
 ```
 
 Each page shows the built panel with made-up data and plays the host's part, so the panel can be looked at and
@@ -295,6 +296,14 @@ All public, no API key required for standard use:
 Optional: set `NCBI_API_KEY` (free, from your [NCBI account settings](https://account.ncbi.nlm.nih.gov/settings/))
 in the server's environment to raise PubMed's limit to 10 req/sec — the server then paces at ~9/sec instead of ~2.85.
 For Claude Desktop, add it under the `"reviewseed"` entry's `"env"` in `claude_desktop_config.json`. Unset, nothing changes.
+
+### Exporting records from the panel
+
+Tick records in the results list, then choose **RIS**, **BibTeX** or **CSV** above the list. The file is the same
+one `reviewseed_export_records` makes, deduplicated by DOI then accession, and the host is asked to save it. Where
+a host refuses the download, the panel offers the file's text to copy instead. Only the ticked records on the page
+shown are exported, not the whole result set; a citation lookup ticks everything it found, so a pasted reference
+list can be exported in one click.
 
 ### Folded panels
 

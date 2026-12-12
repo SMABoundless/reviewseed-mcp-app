@@ -2,7 +2,9 @@
 // in a browser without a host or a network connection.
 //
 //   npm run build && npm run preview
-//   open dist/preview/search.html      (add #open for panels that start open)
+//   open dist/preview/search.html      (add #open for panels that start open,
+//                                       #save for a host that accepts downloads,
+//                                       or #open-save for both)
 //   open dist/preview/all.html         (every state stacked, as in a chat)
 //
 // ReviewSeed has one panel, so each page is a state of it: the tool call that
@@ -14,7 +16,9 @@
 // lookups, the advanced builder). Those calls are answered from the made-up
 // data below, so the panel can be clicked through: every search returns the
 // same records, and the advanced builder's string is a stand-in, not the
-// source's real syntax. Opening a link is refused, as there is no host.
+// source's real syntax. Opening a link is refused, as there is no host. Saving
+// an exported file is refused too, which shows the copy-the-text fallback;
+// with #save the stand-in host says it saved the file, and saves nothing.
 //
 // This checks layout, colour and the folded line only. The sandbox, links,
 // the clipboard and frame resizing have to be tested in a real host.
@@ -218,9 +222,12 @@ async function check(): Promise<void> {
 const json = (value: unknown): string => JSON.stringify(value).replace(/</g, "\\u003c");
 
 // Plays the host for every frame on the page. The page's address can end in
-// #open: panels that start open, as REVIEWSEED_VIEWS_START=open makes them.
+// #open (panels that start open, as REVIEWSEED_VIEWS_START=open makes them),
+// #save (downloads are accepted), or #open-save.
 const HOST_SCRIPT = `
-  const startOpen = location.hash.slice(1).split("-").includes("open");
+  const flags = location.hash.slice(1).split("-");
+  const startOpen = flags.includes("open");
+  const acceptsDownloads = flags.includes("save");
   const stacked = document.body.classList.contains("stacked");
   const text = (payload) => ({ content: [{ type: "text", text: JSON.stringify(payload) }] });
 
@@ -263,6 +270,8 @@ const HOST_SCRIPT = `
       } else if (m.method === "tools/call") {
         const payload = answer(m.params.name, m.params.arguments || {});
         send({ id: m.id, result: payload ? text(payload) : text({ error: "This is a preview: " + m.params.name + " has no made-up answer." }) });
+      } else if (m.method === "ui/download-file" && acceptsDownloads) {
+        send({ id: m.id, result: {} });
       } else if (m.id !== undefined && m.method) {
         send({ id: m.id, result: { isError: true, content: [{ type: "text", text: "This is a preview: there is no host to ask." }] } });
       }

@@ -1,0 +1,37 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { buildExportFile } from "../../server/export-file.js";
+import type { ExportRecord } from "../../server/export.js";
+
+const RECORDS: ExportRecord[] = [
+  { src: "pubmed", pmid: "1", doi: "10.1/a", title: "First", authors: ["Doe J"], year: "2024", journal: "J" },
+  { src: "pubmed", pmid: "2", doi: "", title: "Second", authors: [], year: "2023", journal: "J" },
+  { src: "pubmed", pmid: "3", doi: "10.1/A", title: "First again", authors: [], year: "2024", journal: "J" },
+];
+
+test("each format gets the file name and type a reference manager expects", () => {
+  assert.deepEqual(
+    (["ris", "bibtex", "csv"] as const).map(f => { const x = buildExportFile(f, RECORDS); return [x.filename, x.mimeType]; }),
+    [
+      ["reviewseed-records.ris", "application/x-research-info-systems"],
+      ["reviewseed-records.bib", "application/x-bibtex"],
+      ["reviewseed-records.csv", "text/csv"],
+    ],
+  );
+});
+
+test("the file is deduplicated, and says what it dropped", () => {
+  const file = buildExportFile("ris", RECORDS);
+  assert.equal(file.exported, 2);
+  assert.equal(file.duplicatesRemoved, 1);
+  assert.deepEqual(file.removedIds, ["3"]);
+  assert.ok(file.content.startsWith("TY  - JOUR\r\n"), "RIS must open with a TY tag and use CRLF");
+  assert.equal(file.content.match(/^TY {2}- /gm)?.length, 2);
+});
+
+test("deduplication can be switched off", () => {
+  const file = buildExportFile("csv", RECORDS, "pubmed", false);
+  assert.equal(file.exported, 3);
+  assert.equal(file.duplicatesRemoved, 0);
+  assert.match(file.dedupeNote, /skipped/);
+});

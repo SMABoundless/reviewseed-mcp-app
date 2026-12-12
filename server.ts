@@ -22,7 +22,8 @@ import { lintQuery } from "./server/lint.js";
 import { applyHedge, getHedge, HEDGE_CAVEAT, HEDGES, hedgesFor } from "./server/hedges.js";
 import { buildReceipt, diffReceipts } from "./server/receipt.js";
 import { buildSearchProtocol, buildTermYield, type TermSources } from "./server/protocol.js";
-import { dedupeRecords, prismaCounts, toBibtex, toCsv, toRis } from "./server/export.js";
+import { prismaCounts } from "./server/export.js";
+import { buildExportFile } from "./server/export-file.js";
 import { buildDriftReport } from "./server/drift.js";
 import { buildQueryVariants, leaveOneOutVariants } from "./server/variants.js";
 import { buildCrosswalkReport, crosswalkCandidates } from "./server/crosswalk.js";
@@ -571,21 +572,9 @@ export function createServer(): McpServer {
     READS_LOCAL,
     async ({ format, records, source, searchLog, dedupe }) => {
       try {
-        const input = records as never[];
-        const d = dedupe ? dedupeRecords(input) : { records: input, removed: 0, removedIds: [], note: "Deduplication skipped at the caller's request." };
-        const content = format === "bibtex" ? toBibtex(d.records, source)
-          : format === "csv" ? toCsv(d.records, source)
-          : toRis(d.records, source);
-        return textResult({
-          format,
-          filename: `reviewseed-records.${format === "bibtex" ? "bib" : format}`,
-          content,
-          exported: d.records.length,
-          duplicatesRemoved: d.removed,
-          removedIds: d.removedIds,
-          dedupeNote: d.note,
-          prisma: prismaCounts(searchLog, d.records.length, d.removed),
-        });
+        // The same builder the panel's export bar uses, so the two cannot drift
+        const file = buildExportFile(format, records as never[], source, dedupe);
+        return textResult({ ...file, prisma: prismaCounts(searchLog, file.exported, file.duplicatesRemoved) });
       } catch (e) { return errorResult(e); }
     },
   );

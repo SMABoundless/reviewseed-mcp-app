@@ -14,6 +14,7 @@ import type { SearchLogEntry, TermOrigin, TermSources } from "../server/protocol
 import type { Article, Source, VocabRow } from "../server/types.js";
 import { isSlowLookup, SLOW_LOOKUP_MS, SLOW_LOOKUP_NOTICE } from "../server/mesh.js";
 import { unmatchedSummary, type LookupResult, type UnmatchedReport } from "../server/lookup.js";
+import { buildExportFile, type ExportFile, type ExportFormat } from "../server/export-file.js";
 import { copyText } from "./copy.js";
 import { foldKey, recallFold, rememberFold, startsOpen } from "./fold-state.js";
 import { NO_RESULTS, summarize, type PanelSummary } from "./fold-summary.js";
@@ -286,6 +287,78 @@ function FoldStripStatic({ c, title }: { c: Theme; title: string }) {
     <div role="status" aria-busy="true" style={stripStyle(c)}>
       <span style={stripLabelStyle(c)}>ReviewSeed</span>
       <span style={stripTitleStyle(c)}>{title}</span>
+    </div>
+  );
+}
+
+// ── Export bar — saves the ticked records as a file a screening tool or
+// reference manager accepts. The file is built here, from the records already
+// on screen, by the same code the reviewseed_export_records tool runs, then
+// handed to the host to save. A host may refuse the download; the file's text
+// is then offered to copy instead. Same behaviour as the OpenAlex MCP app's
+// selection bar.
+const EXPORT_FORMATS: { format: ExportFormat; label: string; title: string }[] = [
+  { format: "ris", label: "RIS", title: "RIS: for Covidence, Rayyan, Zotero, EndNote or Mendeley" },
+  { format: "bibtex", label: "BibTeX", title: "BibTeX: for LaTeX" },
+  { format: "csv", label: "CSV", title: "CSV: for a spreadsheet" },
+];
+type ExportOutcome = { saved: boolean; label: string; file: ExportFile } | { error: string };
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+function ExportBar({ c, records, source }: { c: Theme; records: Article[]; source: Source }) {
+  const [working, setWorking] = useState<ExportFormat | null>(null);
+  const [outcome, setOutcome] = useState<ExportOutcome | null>(null);
+  const [copyState, copyFile] = useCopy();
+  const none = records.length === 0;
+
+  const exportAs = async (format: ExportFormat, label: string) => {
+    if (none || working) return;
+    setWorking(format); setOutcome(null);
+    try {
+      const file = buildExportFile(format, records, source);
+      let saved = false;
+      try {
+        const r = await mcpApp.downloadFile({
+          contents: [{ type: "resource", resource: { uri: `file:///${file.filename}`, mimeType: file.mimeType, text: file.content } }],
+        });
+        saved = !r.isError;
+      } catch { /* no download support: offer the text below */ }
+      setOutcome({ saved, label, file });
+    } catch (e) {
+      setOutcome({ error: e instanceof Error ? e.message : "The file could not be made." });
+    }
+    setWorking(null);
+  };
+
+  const btn = (disabled: boolean): React.CSSProperties => ({ ...tbBtn(c), padding: "4px 10px", color: disabled ? c.ink3 : c.accent, borderColor: disabled ? c.line : c.accent, cursor: disabled ? "not-allowed" : "pointer", fontWeight: 500 });
+  const note: React.CSSProperties = { marginTop: 8, padding: "8px 12px", borderRadius: 3, fontSize: 12, lineHeight: 1.5 };
+  return (
+    <div style={{ marginBottom: 12 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
+        <span style={{ fontSize: 11, fontFamily: MONO, color: c.ink3, letterSpacing: 0.5, textTransform: "uppercase" }}>
+          {none ? "Tick records to export" : `Export ${records.length} selected`}
+        </span>
+        {EXPORT_FORMATS.map(({ format, label, title }) => (
+          <button key={format} type="button" title={title} aria-label={`Export the selected records as ${label}`}
+            disabled={none || working != null} onClick={() => exportAs(format, label)} style={btn(none || working != null)}>
+            {working === format ? "Exporting…" : label}
+          </button>
+        ))}
+      </div>
+      {outcome && "error" in outcome && <div role="alert" style={{ ...note, background: c.errorBg, color: c.error }}>The export failed: {outcome.error}</div>}
+      {outcome && "file" in outcome && (
+        <div role="status" style={{ ...note, background: c.accentSoft, color: c.ink }}>
+          {outcome.saved
+            ? <>Saved {plural(outcome.file.exported, "record")} as {outcome.label} (<code style={{ fontFamily: MONO }}>{outcome.file.filename}</code>).</>
+            : <>The {outcome.label} file is ready ({plural(outcome.file.exported, "record")}) but could not be saved from here. Copy its text and paste it into a new file named <code style={{ fontFamily: MONO }}>{outcome.file.filename}</code>.{" "}
+                <button type="button" onClick={() => copyFile(outcome.file.content)} style={{ ...tbBtn(c), padding: "3px 10px", marginLeft: 4 }}>
+                  {copyState === "copied" ? "Copied" : "Copy file text"}
+                </button>
+                {copyState === "failed" && <span style={{ color: c.error }}> Copying was blocked here too. Ask Claude to export these records instead.</span>}
+              </>}
+          {outcome.file.duplicatesRemoved > 0 && ` ${plural(outcome.file.duplicatesRemoved, "repeated record")} removed (${outcome.file.removedIds.join(", ")}).`}
+        </div>
+      )}
     </div>
   );
 }
@@ -1112,6 +1185,7 @@ function ReviewSeed() {
                 </button>
               </div>
             </div>
+            <ExportBar c={c} records={articles.filter(a => selected.has(a.pmid))} source={source} />
             {articles.map(a => {
               const sel = selected.has(a.pmid);
               return (
