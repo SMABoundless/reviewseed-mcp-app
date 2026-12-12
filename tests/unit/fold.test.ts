@@ -6,7 +6,7 @@ import { viewSettings, withViewSettings } from "../../server/view-settings.js";
 
 const state = (over: Partial<PanelState> = {}): PanelState => ({
   sourceLabel: "PubMed", vocabLabel: "MeSH", mode: "search", query: "", shown: 0, total: 0, page: 1,
-  loading: false, error: "", unmatched: 0, poolSize: 0, ...over,
+  loading: false, error: "", pulled: 0, unmatched: 0, poolSize: 0, ...over,
 });
 
 test("search panels start folded; the workspace opener and a hostless page start open", () => {
@@ -62,6 +62,12 @@ test("a search that found nothing is flagged, and a failure is flagged different
 test("a citation lookup counts what it found and flags entries that matched nothing", () => {
   const s = summarize(state({ mode: "paste", shown: 8, total: 8, unmatched: 2 }));
   assert.deepEqual(s, { label: "PubMed", title: "Citation lookup", facts: ["8 records"], alerts: [{ tone: "warn", text: "2 not matched" }] });
+});
+
+test("retracted records on the page are flagged on the folded line", () => {
+  const s = summarize(state({ mode: "paste", shown: 8, total: 8, pulled: 1, unmatched: 2 }));
+  assert.deepEqual(s.alerts, [{ tone: "bad", text: "1 retracted" }, { tone: "warn", text: "2 not matched" }]);
+  assert.deepEqual(summarize(state({ mode: "vocab", shown: 8, pulled: 1 })).alerts, []);
 });
 
 test("an empty workspace, a running search and the vocabulary tab each have a title", () => {
