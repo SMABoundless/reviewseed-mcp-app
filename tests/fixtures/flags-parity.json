@@ -1,0 +1,70 @@
+{
+  "_comment": [
+    "CANONICAL cross-repo fixtures for retraction and withdrawal flags.",
+    "",
+    "Run through BOTH implementations:",
+    "  - MCP app: server/flags.ts (tests/unit/flags-parity.test.ts)",
+    "  - Website: index.html's page-globals recordFlags / pulledSummary /",
+    "    flagCoverageNote (verify-parity.mjs)",
+    "",
+    "THE LOAD-BEARING CASES are the ones that must NOT flag: a title that merely",
+    "contains the word (a bibliometric study of retracted papers, a paper about",
+    "withdrawn children) is an ordinary record. A false badge on a sound paper is",
+    "worse than a missed one, because a reviewer will drop the paper.",
+    "",
+    "The other rule with teeth: only a record that is itself pulled counts in the",
+    "summary and is left unticked by a citation lookup. A retraction notice or an",
+    "expression-of-concern notice is about ANOTHER paper and is marked, not counted.",
+    "",
+    "`flags` pins the badge wording, so the two interfaces say the same thing.",
+    "`cases` expect flag kinds, worst first, whatever order the input came in."
+  ],
+  "version": 1,
+  "flags": {
+    "retracted": {
+      "kind": "retracted", "tone": "bad", "label": "Retracted",
+      "message": "This publication has been retracted. Its indexing terms can still be harvested, but do not cite it as evidence."
+    },
+    "withdrawn": {
+      "kind": "withdrawn", "tone": "bad", "label": "Withdrawn",
+      "message": "The title is stamped as withdrawn. Check the record before using it as a seed."
+    },
+    "retraction-notice": {
+      "kind": "retraction-notice", "tone": "warn", "label": "Retraction notice",
+      "message": "This record is the notice retracting another publication, not a study."
+    },
+    "concern-notice": {
+      "kind": "concern-notice", "tone": "warn", "label": "Expression of concern",
+      "message": "This record is an expression of concern about another publication, not a study."
+    }
+  },
+  "cases": [
+    { "name": "an ordinary journal article has no flags", "record": { "title": "A study", "pubtypes": ["Journal Article"] }, "expected": [] },
+    { "name": "a record with neither title nor publication types has no flags", "record": {}, "expected": [] },
+    { "name": "PubMed's Retracted Publication type", "record": { "title": "A study", "pubtypes": ["Journal Article", "Retracted Publication"] }, "expected": ["retracted"] },
+    { "name": "publication types match whatever their case or padding", "record": { "title": "A study", "pubtypes": [" retracted publication "] }, "expected": ["retracted"] },
+    { "name": "a retraction notice", "record": { "title": "Retraction: A study", "pubtypes": ["Retraction of Publication"] }, "expected": ["retraction-notice"] },
+    { "name": "an expression-of-concern notice", "record": { "title": "Expression of concern: A study", "pubtypes": ["Expression of Concern"] }, "expected": ["concern-notice"] },
+    { "name": "title stamp RETRACTED:", "record": { "title": "RETRACTED: A trial of something", "pubtypes": [] }, "expected": ["retracted"] },
+    { "name": "title stamp RETRACTED ARTICLE:", "record": { "title": "RETRACTED ARTICLE: A trial of something" }, "expected": ["retracted"] },
+    { "name": "title stamp [Retracted]", "record": { "title": "[Retracted] A trial of something" }, "expected": ["retracted"] },
+    { "name": "title stamp WITHDRAWN:, as Cochrane writes it", "record": { "title": "WITHDRAWN: Interventions for something", "pubtypes": ["Journal Article"] }, "expected": ["withdrawn"] },
+    { "name": "a title stamp flags an ERIC record, whose publication types are document kinds", "record": { "title": "Retracted: Reading growth in grade 3", "pubtypes": ["Journal Articles", "Reports - Research"] }, "expected": ["retracted"] },
+    { "name": "MUST NOT FLAG: a study about retracted publications", "record": { "title": "Retracted Publications in Medical Education: Systematic Review", "pubtypes": ["Journal Articles", "Information Analyses"] }, "expected": [] },
+    { "name": "MUST NOT FLAG: withdrawn as an ordinary word", "record": { "title": "Withdrawn behaviour in preschool children", "pubtypes": ["Journal Article"] }, "expected": [] },
+    { "name": "MUST NOT FLAG: the word later in the title", "record": { "title": "Why are papers retracted: a survey", "pubtypes": ["Journal Article"] }, "expected": [] },
+    { "name": "MUST NOT FLAG: a trial's study type and phase", "record": { "title": "Inhaled Corticosteroid Dosing in Adults", "pubtypes": ["INTERVENTIONAL", "PHASE3"] }, "expected": [] },
+    { "name": "flagged twice over is flagged once, worst first", "record": { "title": "RETRACTED: A study", "pubtypes": ["Retraction of Publication", "Retracted Publication"] }, "expected": ["retracted", "retraction-notice"] }
+  ],
+  "summaries": [
+    { "name": "nothing pulled says nothing", "records": [{ "title": "A", "pubtypes": ["Journal Article"] }], "expected": "" },
+    { "name": "a notice alone is not counted", "records": [{ "title": "A", "pubtypes": ["Retraction of Publication"] }], "expected": "" },
+    { "name": "one pulled record", "records": [{ "title": "A", "pubtypes": ["Retracted Publication"] }, { "title": "B", "pubtypes": ["Retraction of Publication"] }, { "title": "C", "pubtypes": [] }], "expected": "1 record is retracted or withdrawn." },
+    { "name": "a retracted and a withdrawn record are counted together", "records": [{ "title": "A", "pubtypes": ["Retracted Publication"] }, { "title": "WITHDRAWN: B" }], "expected": "2 records are retracted or withdrawn." }
+  ],
+  "coverage": {
+    "pubmed": null,
+    "eric": "Retraction status is not checked for ERIC: its records do not say whether a publication has been retracted.",
+    "trials": "Retraction status is not checked for ClinicalTrials.gov: a registration is not a publication, and a retracted paper reporting a trial is not marked here. A trial's own status, such as Withdrawn, is on its card."
+  }
+}
