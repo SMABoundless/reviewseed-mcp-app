@@ -31,3 +31,5 @@ jobs:
       # (npm run test:live) calls real upstream APIs and is run by hand before a release.
       - run: npm test
       - run: npm run build
+      # Writes the preview pages; fails if a tool that renders the panel has none
+      - run: npm run preview

@@ -21,6 +21,7 @@
     "test:unit": "cross-env REVIEWSEED_RATE_LIMIT_MS=0 tsx --test \"tests/unit/*.test.ts\"",
     "test:integration": "cross-env REVIEWSEED_RATE_LIMIT_MS=0 tsx --test \"tests/integration/*.test.ts\"",
     "test:live": "tsx --test \"tests/live/*.test.ts\"",
+    "preview": "tsx scripts/preview.ts",
     "snapshot": "tsx tests/scripts/gen-shared-surface.ts && tsx tests/scripts/gen-parser-expected.ts && tsx tests/scripts/gen-vocab-expected.ts"
   },
   "dependencies": {

@@ -199,6 +199,19 @@ Outputs:
 > source via `tsx`, and the integration harness stands in a placeholder `dist/mcp-app.html`
 > only when one is absent.
 
+### Preview pages
+
+```bash
+npm run build && npm run preview   # writes dist/preview/*.html
+open dist/preview/all.html         # every state stacked, as in a chat; add #open for panels that start open
+```
+
+Each page shows the built panel with made-up data and plays the host's part, so the panel can be looked at and
+clicked through in a browser with no host and no network: `search`, `search-empty`, `lookup`, `open` and so on.
+The panel's own searches and vocabulary lookups are answered from the same made-up data. This checks layout and
+the folded line only; links, the clipboard and frame resizing still need a real host. The script fails when a tool
+that renders the panel has no page, and CI runs it after the build.
+
 ### Tests
 
 ```bash
