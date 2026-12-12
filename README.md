@@ -305,7 +305,8 @@ expression-of-concern notice are marked too, as notices about another paper. A t
 `WITHDRAWN:` is flagged on any source. A citation lookup leaves retracted and withdrawn records unticked, so a
 retracted seed is harvested only on purpose, and a folded panel shows the count.
 
-This reads only what the record itself says. ERIC and ClinicalTrials.gov records carry no publication types, and
+This reads only what the record itself says. ERIC and ClinicalTrials.gov records have publication types of their
+own (ERIC's are document kinds, a trial's are its study type and phase), but none that marks a retraction, and
 an article that an expression of concern was published *about* is not detected, so no badge is not proof that a
 record is sound. The panel says so above ERIC and ClinicalTrials.gov results.
 

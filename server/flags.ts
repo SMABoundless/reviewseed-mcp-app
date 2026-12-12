@@ -8,9 +8,14 @@
 // WHAT IT CAN SEE. PubMed publication types, which the parser already keeps,
 // and a stamp at the start of a title ("RETRACTED:", "WITHDRAWN:"), which
 // publishers and Cochrane add. That is all:
-//   - ERIC and ClinicalTrials.gov records carry no publication types, so they
-//     are flagged only by a title stamp. A trial's own "Withdrawn" status is a
-//     registry status, shown on the card already, and is not a flag here.
+//   - ERIC and ClinicalTrials.gov records do carry `pubtypes`, but none that
+//     marks a retraction: ERIC's are document kinds ("Journal Articles",
+//     "Reports - Research"), and a trial's are its study type and phase. ERIC's
+//     API returned no records for publicationtype:retraction or
+//     publicationtype:retracted (checked 2026-12-11). So records from these
+//     two sources are flagged only by a title stamp. A trial's own "Withdrawn"
+//     status is a registry status, shown on the card already, and is not a
+//     flag here.
 //   - An article that an expression of concern was published ABOUT is linked
 //     from the notice in PubMed's comments/corrections, which the parser does
 //     not read. Only the notice itself is flagged.
