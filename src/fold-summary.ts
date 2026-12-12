@@ -35,6 +35,8 @@ export interface PanelState {
   page: number;
   loading: boolean;
   error: string;
+  /** Records on the page that are retracted or withdrawn */
+  pulled: number;
   /** Pasted entries that produced no record */
   unmatched: number;
   /** Terms and snippets in the pool, all kinds together */
@@ -72,6 +74,7 @@ export function summarize(s: PanelState): PanelSummary {
   if (!s.loading && s.error) {
     alerts.push(s.error === NO_RESULTS ? { tone: "warn", text: "Nothing found" } : { tone: "bad", text: "Failed" });
   }
+  if (hasRecords && !s.loading && s.pulled > 0) alerts.push({ tone: "bad", text: `${num(s.pulled)} retracted` });
   if (s.mode === "paste" && s.unmatched > 0) alerts.push({ tone: "warn", text: `${num(s.unmatched)} not matched` });
 
   return { label: s.sourceLabel, title: titleOf(s), facts, alerts };

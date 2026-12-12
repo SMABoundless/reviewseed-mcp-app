@@ -24,6 +24,7 @@ import { buildReceipt, diffReceipts } from "./server/receipt.js";
 import { buildSearchProtocol, buildTermYield, type TermSources } from "./server/protocol.js";
 import { prismaCounts } from "./server/export.js";
 import { buildExportFile } from "./server/export-file.js";
+import { withFlags } from "./server/flags.js";
 import { buildDriftReport } from "./server/drift.js";
 import { buildQueryVariants, leaveOneOutVariants } from "./server/variants.js";
 import { buildCrosswalkReport, crosswalkCandidates } from "./server/crosswalk.js";
@@ -189,7 +190,7 @@ export function createServer(): McpServer {
           : source === "trials" ? await ctSearch(query, page)
           : await pubmedSearch(query, page, pageSize);
         // matchedVia is computed on the full record (it reads the abstract), then trimmed.
-        return textResult(withDetail({ ...r, articles: withMatchedVia(r.articles, matchTerms) }, detail));
+        return textResult(withDetail(withFlags({ ...r, articles: withMatchedVia(r.articles, matchTerms) }), detail));
       } catch (e) { return errorResult(e); }
     },
   );
@@ -214,7 +215,7 @@ export function createServer(): McpServer {
         const r = source === "eric" ? await ericLookup(text)
           : source === "trials" ? await ctLookup(text)
           : await pubmedLookup(text);
-        return textResult(withDetail(r, detail));
+        return textResult(withDetail(withFlags(r), detail));
       } catch (e) { return errorResult(e); }
     },
   );
@@ -259,7 +260,7 @@ export function createServer(): McpServer {
         const results = source === "eric" ? await ericSearch(query, page, 10)
           : source === "trials" ? await ctSearch(query, page)
           : await pubmedSearch(query, page, 10);
-        return textResult(withDetail({ query, ...results }, detail));
+        return textResult(withDetail(withFlags({ query, ...results }), detail));
       } catch (e) { return errorResult(e); }
     },
   );
@@ -346,7 +347,7 @@ export function createServer(): McpServer {
         const r = source === "eric" ? await ericAuthorSearch(name, page, 10)
           : source === "trials" ? await ctAuthorSearch(name)
           : await pubmedAuthorSearch(name, page, 10);
-        return textResult(withDetail(r, detail));
+        return textResult(withDetail(withFlags(r), detail));
       } catch (e) { return errorResult(e); }
     },
   );

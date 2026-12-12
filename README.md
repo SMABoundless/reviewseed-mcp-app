@@ -297,6 +297,18 @@ Optional: set `NCBI_API_KEY` (free, from your [NCBI account settings](https://ac
 in the server's environment to raise PubMed's limit to 10 req/sec — the server then paces at ~9/sec instead of ~2.85.
 For Claude Desktop, add it under the `"reviewseed"` entry's `"env"` in `claude_desktop_config.json`. Unset, nothing changes.
 
+### Retracted and withdrawn records
+
+A PubMed record whose publication types say it is retracted carries a **Retracted** badge on its card, and the
+record-returning tools add `flags` to it and a `flaggedSummary` to the result. A retraction notice and an
+expression-of-concern notice are marked too, as notices about another paper. A title stamped `RETRACTED:` or
+`WITHDRAWN:` is flagged on any source. A citation lookup leaves retracted and withdrawn records unticked, so a
+retracted seed is harvested only on purpose, and a folded panel shows the count.
+
+This reads only what the record itself says. ERIC and ClinicalTrials.gov records carry no publication types, and
+an article that an expression of concern was published *about* is not detected, so no badge is not proof that a
+record is sound.
+
 ### Exporting records from the panel
 
 Tick records in the results list, then choose **RIS**, **BibTeX** or **CSV** above the list. The file is the same

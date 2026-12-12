@@ -64,7 +64,9 @@ const pubmedArticles: Article[] = [
   year: String(2025 - (i % 4)), journal: "Journal of Made-up Data",
   keywords: i % 2 === 0 ? ["burnout", "mindfulness", "clinicians"] : ["resilience", "workload"],
   mesh: i % 2 === 0 ? ["Burnout, Professional", "Mindfulness", "Health Personnel"] : ["Resilience, Psychological", "Workload"],
-  pubtypes: ["Journal Article"], url: `https://pubmed.ncbi.nlm.nih.gov/${30567700 + i}/`,
+  // One retracted paper and the notice retracting it, to show the badges
+  pubtypes: i === 1 ? ["Journal Article", "Retracted Publication"] : i === 5 ? ["Retraction of Publication"] : ["Journal Article"],
+  url: `https://pubmed.ncbi.nlm.nih.gov/${30567700 + i}/`,
 }));
 
 const ericArticles: Article[] = [

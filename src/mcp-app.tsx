@@ -15,6 +15,7 @@ import type { Article, Source, VocabRow } from "../server/types.js";
 import { isSlowLookup, SLOW_LOOKUP_MS, SLOW_LOOKUP_NOTICE } from "../server/mesh.js";
 import { unmatchedSummary, type LookupResult, type UnmatchedReport } from "../server/lookup.js";
 import { buildExportFile, type ExportFile, type ExportFormat } from "../server/export-file.js";
+import { isPulled, pulledSummary, recordFlags } from "../server/flags.js";
 import { copyText } from "./copy.js";
 import { foldKey, recallFold, rememberFold, startsOpen } from "./fold-state.js";
 import { NO_RESULTS, summarize, type PanelSummary } from "./fold-summary.js";
@@ -133,6 +134,11 @@ interface SynPanelState {
   term: string; vocab: "mesh" | "eric"; loading: boolean;
   terms?: string[]; bt?: string[]; nt?: string[]; missing?: boolean;
 }
+
+// A citation lookup ticks what it found, ready to harvest — except records that
+// are retracted or withdrawn, which a reviewer should choose on purpose. They
+// stay on the list with their badge and can be ticked by hand.
+const tickFound = (articles: Article[]): Set<string> => new Set(articles.filter(a => !isPulled(a)).map(a => a.pmid));
 
 // ── MCP server call helper ─────────────────────────────────────────────────────
 async function callTool<T>(name: string, args: Record<string, unknown>): Promise<T> {
@@ -901,7 +907,7 @@ function ReviewSeed() {
         setSource(src); setMode("paste"); setPasteText(toolArgs.text ?? "");
         applyResult(parsed);
         setUnmatched(parsed.unmatched?.length ? { unmatched: parsed.unmatched, unmatchedMore: parsed.unmatchedMore } : null);
-        if (parsed.articles?.length) setSelected(new Set(parsed.articles.map((a: Article) => a.pmid)));
+        if (parsed.articles?.length) setSelected(tickFound(parsed.articles));
       } else if (toolName === "reviewseed_advanced_search") {
         setSource(src); setMode("search");
         if (parsed.query) setQuery(parsed.query);
@@ -1003,7 +1009,7 @@ function ReviewSeed() {
       const r = await callTool<LookupResult>("reviewseed_lookup", { source, text: pasteText });
       applyResult(r);
       setUnmatched(r.unmatched?.length ? { unmatched: r.unmatched, unmatchedMore: r.unmatchedMore } : null);
-      if (r.articles?.length) setSelected(new Set(r.articles.map(a => a.pmid)));
+      if (r.articles?.length) setSelected(tickFound(r.articles));
     } catch { setError("Lookup failed. Check your connection and try again."); }
     setLoading(false);
   };
@@ -1048,6 +1054,7 @@ function ReviewSeed() {
   const summary = summarize({
     sourceLabel: SOURCE_LABEL[source], vocabLabel: source === "eric" ? "Thesaurus" : "MeSH", mode, query,
     shown: articles.length, total, page, loading, error,
+    pulled: articles.filter(isPulled).length,
     unmatched: unmatched ? unmatched.unmatched.length + (unmatched.unmatchedMore ?? 0) : 0,
     poolSize: totalHarvested,
   });
@@ -1185,6 +1192,11 @@ function ReviewSeed() {
                 </button>
               </div>
             </div>
+            {articles.some(isPulled) && (
+              <div role="status" style={{ marginBottom: 12, padding: "8px 12px", background: c.errorBg, color: c.error, borderRadius: 3, fontSize: 12, fontWeight: 500, lineHeight: 1.5 }}>
+                {pulledSummary(articles)}{mode === "paste" ? " A lookup leaves such records unticked; tick one by hand to harvest or export it." : " Each is marked below."}
+              </div>
+            )}
             <ExportBar c={c} records={articles.filter(a => selected.has(a.pmid))} source={source} />
             {articles.map(a => {
               const sel = selected.has(a.pmid);
@@ -1192,7 +1204,12 @@ function ReviewSeed() {
                 <div key={a.pmid} onClick={() => setSelected(p => { const n = new Set(p); n.has(a.pmid) ? n.delete(a.pmid) : n.add(a.pmid); return n; })}
                   role="checkbox" aria-checked={sel} tabIndex={0}
                   style={{ border: `1px solid ${sel ? c.accent : c.line}`, borderRadius: 4, padding: "12px 14px", marginBottom: 8, cursor: "pointer", background: sel ? c.accentSoft : c.surface }}>
-                  <div style={{ fontFamily: SERIF, fontSize: 14.5, fontWeight: 500, color: c.ink, marginBottom: 3, lineHeight: 1.4, letterSpacing: -0.1 }}>{a.title}</div>
+                  <div style={{ fontFamily: SERIF, fontSize: 14.5, fontWeight: 500, color: c.ink, marginBottom: 3, lineHeight: 1.4, letterSpacing: -0.1 }}>
+                    {recordFlags(a).map(f => (
+                      <span key={f.kind} title={f.message} style={{ display: "inline-block", verticalAlign: 2, marginRight: 8, padding: "1px 6px", borderRadius: 3, fontFamily: SANS, fontSize: 11, fontWeight: 600, letterSpacing: 0.3, textTransform: "uppercase", background: f.tone === "bad" ? c.errorBg : c.ctSoft, color: f.tone === "bad" ? c.error : c.ct, border: `1px solid ${f.tone === "bad" ? c.error : c.ct}` }}>{f.label}</span>
+                    ))}
+                    {a.title}
+                  </div>
                   <div style={{ fontSize: 11.5, color: c.ink3, marginBottom: 6, fontFamily: SANS }}>
                     {a.authors.map((name, i) => (
                       <span key={name}>
