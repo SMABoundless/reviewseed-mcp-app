@@ -21,7 +21,10 @@
 //     not read. Only the notice itself is flagged.
 // So no flag is not a clean bill of health.
 //
-// MCP-only for now: the website has no twin of this file.
+// SHARED LOGIC. The website has a behavioral twin (index.html's page-globals
+// recordFlags / isPulled / pulledSummary / flagCoverageNote) and both run
+// tests/fixtures/flags-parity.json. Change the fixture first, then both.
+// withFlags, which shapes tool results, is MCP-only.
 import type { Article, Source } from "./types.js";
 
 export type FlagKind = "retracted" | "retraction-notice" | "concern-notice" | "withdrawn";
