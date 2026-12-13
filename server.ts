@@ -25,6 +25,7 @@ import { buildSearchProtocol, buildTermYield, type TermSources } from "./server/
 import { prismaCounts } from "./server/export.js";
 import { buildExportFile } from "./server/export-file.js";
 import { withFlags } from "./server/flags.js";
+import { runSnowball, SNOWBALL_DEFAULT_CITATIONS, SNOWBALL_MAX_CITATIONS, SNOWBALL_MAX_SEEDS, SNOWBALL_MAX_SHOWN } from "./server/snowball-run.js";
 import { buildDriftReport } from "./server/drift.js";
 import { buildQueryVariants, leaveOneOutVariants } from "./server/variants.js";
 import { buildCrosswalkReport, crosswalkCandidates } from "./server/crosswalk.js";
@@ -216,6 +217,45 @@ export function createServer(): McpServer {
           : source === "trials" ? await ctLookup(text)
           : await pubmedLookup(text);
         return textResult(withDetail(withFlags(r), detail));
+      } catch (e) { return errorResult(e); }
+    },
+  );
+
+  // ── Snowballing — the records the seeds cite and the records citing them ──
+  registerAppTool(
+    server,
+    "reviewseed_snowball",
+    {
+      title: "Snowball from PubMed records",
+      description:
+        "Citation searching (snowballing) from PubMed records you already trust: finds the PubMed records they cite (backward) and the " +
+        "PubMed records that cite them (forward), and returns the best-connected first, ranked by how many of the seeds each is linked to. " +
+        "The results are ordinary ReviewSeed records with MeSH headings and keywords, so they can be harvested like any other; retracted " +
+        "ones are flagged. `snowball.links` says, for each record by PMID, how it is linked (\"cited by seeds 1 and 4; cites seed 2\"); seed " +
+        "numbers follow the order of `pmids`. `snowball.methods` is a paragraph for a review's methods section: pass it on when the user is " +
+        "writing up a search. `snowball.seedsNotFound` lists seeds with no citation data. `snowball.notes` holds what the user should be " +
+        "told: a seed whose citing records were not all read, and records dated after a seed listed as citing them (later versions of the " +
+        "work cited, such as an updated Cochrane review; each carries a `note` in `snowball.links`). `snowball.citedNotInPubmed` counts works " +
+        "in the seeds' reference lists that have no PubMed record and so were never candidates; `snowball.notReturnedByPubmed` counts ranked " +
+        "candidates PubMed returned no record for. Citation links come from OpenAlex, which is a day or so behind PubMed; only works with a " +
+        "PubMed record are taken, so books, theses, preprints and journals PubMed does not index are left out. " +
+        "PubMed only: ERIC and ClinicalTrials.gov records cannot be snowballed. Renders as an interactive result picker when the UI is available.",
+      inputSchema: {
+        pmids: z.array(z.string()).min(1).max(SNOWBALL_MAX_SEEDS).describe(`The seed records, as PMIDs (up to ${SNOWBALL_MAX_SEEDS})`),
+        direction: z.enum(["both", "backward", "forward"]).default("both").describe("backward: what the seeds cite. forward: what cites the seeds."),
+        citationsPerSeed: z.number().int().min(1).max(SNOWBALL_MAX_CITATIONS).default(SNOWBALL_DEFAULT_CITATIONS).describe(`The most citing records to read for one seed (default ${SNOWBALL_DEFAULT_CITATIONS}, the most allowed). A heavily cited seed has thousands; the rest are left out and the result says so. Each 200 read is one OpenAlex request.`),
+        citingOrder: z.enum(["most_cited", "newest"]).default("most_cited").describe("Which citing records to take when a seed has more than citationsPerSeed"),
+        minSeeds: z.number().int().min(1).max(SNOWBALL_MAX_SEEDS).default(1).describe("Keep only records linked to at least this many seeds. 2 or more cuts the list to records several seeds agree on."),
+        limit: z.number().int().min(1).max(SNOWBALL_MAX_SHOWN).default(20).describe("How many of the best-ranked records to return"),
+        detail: detailSchema,
+      },
+      annotations: READS_REMOTE,
+      _meta: { ui: { resourceUri: RESOURCE_URI } },
+    },
+    async ({ pmids, direction, citationsPerSeed, citingOrder, minSeeds, limit, detail }) => {
+      try {
+        const r = await runSnowball(pmids, { direction, citationsPerSeed, citingOrder, minSeeds, limit });
+        return textResult("error" in r ? r : withDetail(withFlags(r), detail));
       } catch (e) { return errorResult(e); }
     },
   );

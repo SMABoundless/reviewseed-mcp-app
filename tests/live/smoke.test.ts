@@ -16,6 +16,7 @@ import { pubmedSearch } from "../../server/pubmed.js";
 import { ericSearch } from "../../server/eric.js";
 import { ctSearch } from "../../server/trials.js";
 import { meshVocabSearch, meshVocabDetails } from "../../server/mesh.js";
+import { runSnowball } from "../../server/snowball-run.js";
 
 const TIMEOUT = 30_000;
 
@@ -80,4 +81,18 @@ test("truncation: PubMed/ERIC expand a trailing *, ClinicalTrials.gov does not",
     `ClinicalTrials.gov should NOT truncate — "*" is literal (got ${ctTrunc.total} vs ${ctExact.total}). ` +
     "If this now passes as truncation, update reviewseed_search's tool description.",
   );
+});
+
+// Costs three OpenAlex list requests ($0.0003 of the day's allowance).
+test("OpenAlex: a PubMed record still resolves by PMID and yields cited and citing PubMed records", { timeout: TIMEOUT }, async () => {
+  const r = await runSnowball(["29466592"], { direction: "both", citationsPerSeed: 200, citingOrder: "most_cited", minSeeds: 1, limit: 3 });
+  assert.ok(!("error" in r), `unexpected error: ${"error" in r ? r.error : ""}`);
+  if ("error" in r) return;
+  const seed = r.snowball.seeds[0];
+  assert.equal(seed.found, true);
+  assert.ok((seed.references ?? 0) > 20, "expected the seed's reference list");
+  assert.ok((seed.referencesInPubmed ?? 0) > 20, "expected most of its references to carry a PMID");
+  assert.ok((seed.citing ?? 0) > 200, "expected PubMed-indexed citing records");
+  assert.equal(r.articles.length, 3);
+  assert.ok(r.articles.every(a => /^\d+$/.test(a.pmid) && r.snowball.links[a.pmid]), "each record returned carries its links");
 });

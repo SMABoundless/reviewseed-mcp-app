@@ -41,6 +41,8 @@ export interface PanelState {
   unmatched: number;
   /** Terms and snippets in the pool, all kinds together */
   poolSize: number;
+  /** Seeds snowballed from, when the list shows a snowballing's candidates; 0 or absent otherwise */
+  snowballSeeds?: number;
 }
 
 export const NO_RESULTS = "No results found.";
@@ -51,6 +53,7 @@ const shorten = (value: string, max = 70): string => (value.length > max ? `${va
 
 function titleOf(s: PanelState): string {
   const query = s.query.trim();
+  if (s.snowballSeeds) return `Snowball from ${count(s.snowballSeeds, "seed")}`;
   if (s.mode === "paste") return "Citation lookup";
   if (s.mode === "vocab") return `${s.vocabLabel} explorer`;
   if (query) return `Search: “${shorten(query)}”`;
@@ -66,8 +69,8 @@ export function summarize(s: PanelState): PanelSummary {
     facts.push(s.mode === "paste" ? "looking up…" : "searching…");
   } else if (hasRecords) {
     // A lookup's total is the records it found; a search's is everything matched.
-    facts.push(count(Math.max(s.total, s.shown), "record"));
-    if (s.mode !== "paste" && s.page > 1) facts.push(`page ${num(s.page)}`);
+    facts.push(count(Math.max(s.total, s.shown), s.snowballSeeds ? "candidate" : "record"));
+    if (!s.snowballSeeds && s.mode !== "paste" && s.page > 1) facts.push(`page ${num(s.page)}`);
   }
   if (s.poolSize > 0) facts.push(`pool: ${count(s.poolSize, "term")}`);
 
@@ -75,7 +78,7 @@ export function summarize(s: PanelState): PanelSummary {
     alerts.push(s.error === NO_RESULTS ? { tone: "warn", text: "Nothing found" } : { tone: "bad", text: "Failed" });
   }
   if (hasRecords && !s.loading && s.pulled > 0) alerts.push({ tone: "bad", text: `${num(s.pulled)} retracted` });
-  if (s.mode === "paste" && s.unmatched > 0) alerts.push({ tone: "warn", text: `${num(s.unmatched)} not matched` });
+  if (!s.snowballSeeds && s.mode === "paste" && s.unmatched > 0) alerts.push({ tone: "warn", text: `${num(s.unmatched)} not matched` });
 
   return { label: s.sourceLabel, title: titleOf(s), facts, alerts };
 }
