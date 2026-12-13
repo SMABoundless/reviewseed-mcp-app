@@ -39,6 +39,7 @@ test("exposes exactly the expected tool set", async () => {
     "reviewseed_protocol",
     "reviewseed_receipt",
     "reviewseed_search",
+    "reviewseed_snowball",
     "reviewseed_terminology_drift",
     "reviewseed_translate_query",
     "reviewseed_validate_recall",
@@ -47,10 +48,10 @@ test("exposes exactly the expected tool set", async () => {
   ]);
 });
 
-test("open/search/lookup/advanced_search share one UI resourceUri; the rest are headless", async () => {
+test("open/search/lookup/advanced_search/snowball share one UI resourceUri; the rest are headless", async () => {
   const { tools } = await h.client.listTools();
   const uiFor = (n: string) => (tools.find(t => t.name === n) as any)?._meta?.ui?.resourceUri;
-  const shared = ["reviewseed_open", "reviewseed_search", "reviewseed_lookup", "reviewseed_advanced_search"];
+  const shared = ["reviewseed_open", "reviewseed_search", "reviewseed_lookup", "reviewseed_advanced_search", "reviewseed_snowball"];
   for (const n of shared) {
     assert.equal(uiFor(n), "ui://reviewseed/mcp-app.html", `${n} should render into the shared panel`);
   }
@@ -65,6 +66,7 @@ test("every tool is annotated read-only, and says whether it reaches an outside 
     "reviewseed_search", "reviewseed_lookup", "reviewseed_advanced_search", "reviewseed_vocab_search",
     "reviewseed_vocab_details", "reviewseed_author_search", "reviewseed_compare_queries",
     "reviewseed_terminology_drift", "reviewseed_evidence_map", "reviewseed_validate_recall",
+    "reviewseed_snowball",
   ]);
   for (const t of tools) {
     assert.equal(t.annotations?.readOnlyHint, true, `${t.name} should be read-only`);
@@ -1149,4 +1151,124 @@ test("author_search uses each source's own author syntax", async () => {
 
   await call("reviewseed_author_search", { source: "trials", name: "Doe J" });
   assert.ok(decodeURIComponent(mock.callsMatching("clinicaltrials.gov")[0].url).includes('AREA[OverallOfficialName]"Doe J"'));
+});
+
+// ── Snowballing ─────────────────────────────────────────────────────────────
+
+const oaWork = (w: string, pmid: string, cited = 0, extra: Record<string, unknown> = {}) =>
+  ({ id: `https://openalex.org/${w}`, ids: { pmid: `https://pubmed.ncbi.nlm.nih.gov/${pmid}` }, cited_by_count: cited, ...extra });
+const oaList = (works: unknown[], count = works.length) => JSON.stringify({ meta: { count }, results: works });
+
+// Two seeds. Seed 1 cites 201 (in PubMed) and one work with no PMID; seed 2
+// cites 201 and seed 1. 301 cites both seeds; 302 cites seed 2 only.
+const SNOWBALL_ROUTES = () => [
+  { match: "filter=pmid:", body: oaList([
+    oaWork("W1", "101", 40, { title: "First seed", publication_year: 2015, referenced_works: ["https://openalex.org/W201", "https://openalex.org/W999"] }),
+    oaWork("W2", "102", 12, { title: "Second seed", publication_year: 2019, referenced_works: ["https://openalex.org/W201", "https://openalex.org/W1"] }),
+  ]) },
+  { match: "filter=cited_by:", body: oaList([oaWork("W201", "201", 500), oaWork("W1", "101", 40)]) },
+  { match: "filter=cites:W1,", body: oaList([oaWork("W301", "301", 9), oaWork("W2", "102", 12)], 350) },
+  { match: "filter=cites:W2,", body: oaList([oaWork("W301", "301", 9), oaWork("W302", "302", 70)]) },
+  { match: "efetch.fcgi", body: efetchXml([
+    { pmid: "201", title: "Cited by both", mesh: ["Asthma"], year: "2010" },
+    { pmid: "301", title: "Cites both", mesh: ["Child"] },
+    { pmid: "302", title: "Cites the second" },
+  ]) },
+];
+
+test("snowball ranks candidates by the seeds they link to and returns them as PubMed records", async () => {
+  mock = installMockFetch(SNOWBALL_ROUTES());
+  const r = payload(await call("reviewseed_snowball", { pmids: ["101", "102"] }));
+  // 201 and 301 are each linked to both seeds; 201 is the more cited. 302 has one seed.
+  assert.deepEqual(r.articles.map((a: any) => a.pmid), ["201", "301", "302"]);
+  assert.deepEqual(r.articles[0].mesh, ["Asthma"]);
+  assert.equal(r.total, 3);
+  assert.equal(r.snowball.links["201"].text, "cited by seeds 1 and 2");
+  assert.equal(r.snowball.links["301"].text, "cites seeds 1 and 2");
+  assert.equal(r.snowball.links["302"].text, "cites seed 2");
+  assert.deepEqual(r.snowball.bySeeds, [{ seeds: 2, records: 2 }, { seeds: 1, records: 1 }]);
+  assert.match(r.snowball.summary, /^Snowballing from 2 seeds found 3 records in PubMed\.$/);
+});
+
+test("snowball leaves the seeds out of the candidates, counts works with no PubMed record, and says when a seed was cut", async () => {
+  mock = installMockFetch(SNOWBALL_ROUTES());
+  const r = payload(await call("reviewseed_snowball", { pmids: ["101", "102"], citationsPerSeed: 200 }));
+  assert.ok(!r.articles.some((a: any) => a.pmid === "101" || a.pmid === "102"), "a seed that cites a seed is not a candidate");
+  assert.equal(r.snowball.seeds[0].cut, true, "seed 1 has 350 citing records and 200 were read");
+  assert.equal(r.snowball.seeds[1].cut, false);
+  assert.match(r.snowball.methods, /1 further cited work has no PubMed record/);
+  assert.match(r.snowball.methods, /for 1 seed with more than 200 such works, only the 200 most cited were taken/);
+  // Retracted works are asked for on every OpenAlex request
+  assert.ok(mock.callsMatching("api.openalex.org").every(c => c.url.includes("include_pulled=true")));
+  // The two counts that are easy to confuse are named for what they count
+  assert.equal(r.snowball.citedNotInPubmed, 1, "W999 is cited by seed 1 and has no PubMed record");
+  assert.equal(r.snowball.notReturnedByPubmed, 0);
+  assert.deepEqual(r.snowball.notes, ["Seed 1 has 350 citing records in PubMed; only the 200 most cited were read. Pass a higher citationsPerSeed (up to 1,000) to read more."]);
+  // A short page ends a list even when the count promises more
+  assert.equal(mock.callsMatching("filter=cites:W1,").length, 1);
+  assert.equal(mock.callsMatching("api.openalex.org").length, 4);
+});
+
+test("snowball reads up to 1,000 citing records a seed by default, and marks a record dated after a seed that cites it", async () => {
+  // 201 is cited by both seeds (2015 and 2019) but PubMed dates it 2025: a later version
+  const routes = SNOWBALL_ROUTES().filter(r => r.match !== "efetch.fcgi");
+  mock = installMockFetch([...routes, { match: "efetch.fcgi", body: efetchXml([
+    { pmid: "201", title: "Cited by both", year: "2025" },
+    { pmid: "301", title: "Cites both", year: "2025" },
+    { pmid: "302", title: "Cites the second", year: "2021" },
+  ]) }]);
+  const r = payload(await call("reviewseed_snowball", { pmids: ["101", "102"] }));
+  assert.equal(r.snowball.citationsPerSeed, 1000);
+  assert.equal(r.snowball.seeds[0].cut, false, "350 citing records are within the default");
+  assert.deepEqual(r.snowball.links["201"].laterThanSeeds, [1, 2]);
+  assert.match(r.snowball.links["201"].note, /^Dated 2025 in PubMed, after seeds 1 and 2, which cite it\./);
+  assert.equal(r.snowball.links["301"].note, undefined, "a citing record is meant to be later");
+  assert.deepEqual(r.snowball.notes, ["1 record returned is dated in PubMed after a seed listed as citing it: probably later versions of the works cited. See `note` in snowball.links."]);
+});
+
+test("snowball: backward only reads no citing lists; minSeeds and limit narrow what comes back", async () => {
+  mock = installMockFetch(SNOWBALL_ROUTES());
+  const back = payload(await call("reviewseed_snowball", { pmids: ["101", "102"], direction: "backward" }));
+  assert.deepEqual(back.articles.map((a: any) => a.pmid), ["201"]);
+  assert.equal(mock.callsMatching("filter=cites:").length, 0);
+  assert.doesNotMatch(back.snowball.methods, /Forward:/);
+
+  const two = payload(await call("reviewseed_snowball", { pmids: ["101", "102"], minSeeds: 2, limit: 1 }));
+  assert.deepEqual(two.articles.map((a: any) => a.pmid), ["201"]);
+  assert.equal(two.total, 2);
+  assert.equal(two.snowball.kept, 2);
+  assert.equal(two.snowball.shown, 1);
+});
+
+test("snowball names a seed OpenAlex does not hold and carries on with the rest", async () => {
+  mock = installMockFetch(SNOWBALL_ROUTES());
+  const r = payload(await call("reviewseed_snowball", { pmids: ["101", "99999999", "102"] }));
+  assert.deepEqual(r.snowball.seedsNotFound, ["99999999"]);
+  assert.equal(r.snowball.seeds[1].found, false);
+  // Seed numbers follow the order given, so the second real seed is seed 3
+  assert.equal(r.snowball.links["302"].text, "cites seed 3");
+  assert.match(r.snowball.summary, /1 more could not be found in OpenAlex/);
+});
+
+test("snowball reports a clean error when no seed is found, and when OpenAlex's allowance is used up", async () => {
+  mock = installMockFetch([{ match: "filter=pmid:", body: oaList([]) }]);
+  const none = payload(await call("reviewseed_snowball", { pmids: ["99999999"] }));
+  assert.match(none.error, /OpenAlex has no record for this PMID/);
+  mock.restore();
+
+  mock = installMockFetch([{ match: "api.openalex.org", status: 429, body: "{}" }]);
+  const limited = payload(await call("reviewseed_snowball", { pmids: ["101"] }));
+  assert.match(limited.error, /OpenAlex is refusing requests/);
+  assert.equal(mock.callsMatching("api.openalex.org").length, 2, "one retry, then a clear error");
+});
+
+test("snowball flags a retracted candidate and brief detail drops abstracts", async () => {
+  const routes = SNOWBALL_ROUTES();
+  routes[4] = { match: "efetch.fcgi", body: efetchXml([{ pmid: "201", title: "Cited by both" }]).replace("<PublicationType>Journal Article</PublicationType>", "<PublicationType>Retracted Publication</PublicationType>") };
+  mock = installMockFetch(routes);
+  const r = payload(await call("reviewseed_snowball", { pmids: ["101", "102"], detail: "brief" }));
+  assert.deepEqual(r.articles[0].flags.map((f: any) => f.label), ["Retracted"]);
+  assert.match(r.flaggedSummary, /retracted/i);
+  assert.equal(r.articles[0].abstract, "");
+  assert.equal(r.snowball.notReturnedByPubmed, 2, "PubMed returned one of the three candidates");
 });

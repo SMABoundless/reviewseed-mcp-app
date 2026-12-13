@@ -1,0 +1,1004 @@
+{
+  "_about": "Canonical cases for ReviewSeed's snowballing logic. Run by this repo (tests/unit/snowball-parity.test.ts against server/snowball.ts) and by the website (tests/verify-parity.mjs against the page-globals in index.html). Change this file first, then both implementations.",
+  "rank": [
+    {
+      "name": "a record linked to more seeds comes first",
+      "seedIds": [
+        "1",
+        "2",
+        "3"
+      ],
+      "read": [
+        {
+          "backward": [
+            {
+              "id": "10",
+              "citations": 5
+            },
+            {
+              "id": "11",
+              "citations": 900
+            }
+          ],
+          "forward": [
+            {
+              "id": "12",
+              "citations": 1
+            }
+          ]
+        },
+        {
+          "backward": [
+            {
+              "id": "10",
+              "citations": 5
+            }
+          ],
+          "forward": []
+        },
+        {
+          "backward": [
+            {
+              "id": "10",
+              "citations": 5
+            },
+            {
+              "id": "12",
+              "citations": 1
+            }
+          ],
+          "forward": null
+        }
+      ],
+      "expected": [
+        {
+          "id": "10",
+          "citations": 5,
+          "seeds": 3,
+          "links": [
+            {
+              "seed": 1,
+              "kind": "cited_by_seed"
+            },
+            {
+              "seed": 2,
+              "kind": "cited_by_seed"
+            },
+            {
+              "seed": 3,
+              "kind": "cited_by_seed"
+            }
+          ]
+        },
+        {
+          "id": "12",
+          "citations": 1,
+          "seeds": 2,
+          "links": [
+            {
+              "seed": 1,
+              "kind": "cites_seed"
+            },
+            {
+              "seed": 3,
+              "kind": "cited_by_seed"
+            }
+          ]
+        },
+        {
+          "id": "11",
+          "citations": 900,
+          "seeds": 1,
+          "links": [
+            {
+              "seed": 1,
+              "kind": "cited_by_seed"
+            }
+          ]
+        }
+      ],
+      "expectedBySeeds": [
+        {
+          "seeds": 3,
+          "records": 1
+        },
+        {
+          "seeds": 2,
+          "records": 1
+        },
+        {
+          "seeds": 1,
+          "records": 1
+        }
+      ]
+    },
+    {
+      "name": "same seeds: more links of either kind comes first",
+      "seedIds": [
+        "1",
+        "2"
+      ],
+      "read": [
+        {
+          "backward": [
+            {
+              "id": "20",
+              "citations": 1
+            }
+          ],
+          "forward": [
+            {
+              "id": "20",
+              "citations": 1
+            },
+            {
+              "id": "21",
+              "citations": 500
+            }
+          ]
+        },
+        {
+          "backward": [
+            {
+              "id": "21",
+              "citations": 500
+            }
+          ],
+          "forward": [
+            {
+              "id": "20",
+              "citations": 1
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "id": "20",
+          "citations": 1,
+          "seeds": 2,
+          "links": [
+            {
+              "seed": 1,
+              "kind": "cited_by_seed"
+            },
+            {
+              "seed": 1,
+              "kind": "cites_seed"
+            },
+            {
+              "seed": 2,
+              "kind": "cites_seed"
+            }
+          ]
+        },
+        {
+          "id": "21",
+          "citations": 500,
+          "seeds": 2,
+          "links": [
+            {
+              "seed": 1,
+              "kind": "cites_seed"
+            },
+            {
+              "seed": 2,
+              "kind": "cited_by_seed"
+            }
+          ]
+        }
+      ],
+      "expectedBySeeds": [
+        {
+          "seeds": 2,
+          "records": 2
+        }
+      ]
+    },
+    {
+      "name": "same seeds and links: the more cited comes first, then the lower PMID",
+      "seedIds": [
+        "1"
+      ],
+      "read": [
+        {
+          "backward": [
+            {
+              "id": "300",
+              "citations": 7
+            },
+            {
+              "id": "31",
+              "citations": 7
+            },
+            {
+              "id": "32",
+              "citations": 50
+            },
+            {
+              "id": "4000",
+              "citations": 7
+            }
+          ],
+          "forward": []
+        }
+      ],
+      "expected": [
+        {
+          "id": "32",
+          "citations": 50,
+          "seeds": 1,
+          "links": [
+            {
+              "seed": 1,
+              "kind": "cited_by_seed"
+            }
+          ]
+        },
+        {
+          "id": "31",
+          "citations": 7,
+          "seeds": 1,
+          "links": [
+            {
+              "seed": 1,
+              "kind": "cited_by_seed"
+            }
+          ]
+        },
+        {
+          "id": "300",
+          "citations": 7,
+          "seeds": 1,
+          "links": [
+            {
+              "seed": 1,
+              "kind": "cited_by_seed"
+            }
+          ]
+        },
+        {
+          "id": "4000",
+          "citations": 7,
+          "seeds": 1,
+          "links": [
+            {
+              "seed": 1,
+              "kind": "cited_by_seed"
+            }
+          ]
+        }
+      ],
+      "expectedBySeeds": [
+        {
+          "seeds": 1,
+          "records": 4
+        }
+      ]
+    },
+    {
+      "name": "a seed that cites another seed is not a candidate",
+      "seedIds": [
+        "1",
+        "2"
+      ],
+      "read": [
+        {
+          "backward": [
+            {
+              "id": "2",
+              "citations": 10
+            },
+            {
+              "id": "40",
+              "citations": 3
+            }
+          ],
+          "forward": [
+            {
+              "id": "2",
+              "citations": 10
+            }
+          ]
+        },
+        {
+          "backward": [
+            {
+              "id": "40",
+              "citations": 3
+            }
+          ],
+          "forward": [
+            {
+              "id": "1",
+              "citations": 99
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "id": "40",
+          "citations": 3,
+          "seeds": 2,
+          "links": [
+            {
+              "seed": 1,
+              "kind": "cited_by_seed"
+            },
+            {
+              "seed": 2,
+              "kind": "cited_by_seed"
+            }
+          ]
+        }
+      ],
+      "expectedBySeeds": [
+        {
+          "seeds": 2,
+          "records": 1
+        }
+      ]
+    },
+    {
+      "name": "a link repeated within one seed counts once",
+      "seedIds": [
+        "1"
+      ],
+      "read": [
+        {
+          "backward": [
+            {
+              "id": "50",
+              "citations": 2
+            },
+            {
+              "id": "50",
+              "citations": 2
+            }
+          ],
+          "forward": [
+            {
+              "id": "50",
+              "citations": 2
+            },
+            {
+              "id": "50",
+              "citations": 2
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "id": "50",
+          "citations": 2,
+          "seeds": 1,
+          "links": [
+            {
+              "seed": 1,
+              "kind": "cited_by_seed"
+            },
+            {
+              "seed": 1,
+              "kind": "cites_seed"
+            }
+          ]
+        }
+      ],
+      "expectedBySeeds": [
+        {
+          "seeds": 1,
+          "records": 1
+        }
+      ]
+    },
+    {
+      "name": "a seed that was not read contributes nothing and keeps its number",
+      "seedIds": [
+        "1",
+        "2",
+        "3"
+      ],
+      "read": [
+        null,
+        {
+          "backward": [
+            {
+              "id": "60",
+              "citations": 1
+            }
+          ],
+          "forward": null
+        },
+        {
+          "backward": null,
+          "forward": [
+            {
+              "id": "60",
+              "citations": 1
+            },
+            {
+              "id": "61",
+              "citations": 4
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "id": "60",
+          "citations": 1,
+          "seeds": 2,
+          "links": [
+            {
+              "seed": 2,
+              "kind": "cited_by_seed"
+            },
+            {
+              "seed": 3,
+              "kind": "cites_seed"
+            }
+          ]
+        },
+        {
+          "id": "61",
+          "citations": 4,
+          "seeds": 1,
+          "links": [
+            {
+              "seed": 3,
+              "kind": "cites_seed"
+            }
+          ]
+        }
+      ],
+      "expectedBySeeds": [
+        {
+          "seeds": 2,
+          "records": 1
+        },
+        {
+          "seeds": 1,
+          "records": 1
+        }
+      ]
+    },
+    {
+      "name": "no links at all gives no candidates",
+      "seedIds": [
+        "1",
+        "2"
+      ],
+      "read": [
+        {
+          "backward": [],
+          "forward": []
+        },
+        null
+      ],
+      "expected": [],
+      "expectedBySeeds": []
+    }
+  ],
+  "seedNumbers": [
+    {
+      "numbers": [
+        3
+      ],
+      "expected": "seed 3"
+    },
+    {
+      "numbers": [
+        1,
+        4
+      ],
+      "expected": "seeds 1 and 4"
+    },
+    {
+      "numbers": [
+        1,
+        2,
+        5
+      ],
+      "expected": "seeds 1, 2 and 5"
+    },
+    {
+      "numbers": [
+        1,
+        2,
+        3,
+        10
+      ],
+      "expected": "seeds 1, 2, 3 and 10"
+    }
+  ],
+  "words": [
+    {
+      "name": "one backward link",
+      "links": [
+        {
+          "seed": 3,
+          "kind": "cited_by_seed"
+        }
+      ],
+      "expected": "cited by seed 3"
+    },
+    {
+      "name": "one forward link",
+      "links": [
+        {
+          "seed": 2,
+          "kind": "cites_seed"
+        }
+      ],
+      "expected": "cites seed 2"
+    },
+    {
+      "name": "two seeds one way",
+      "links": [
+        {
+          "seed": 1,
+          "kind": "cited_by_seed"
+        },
+        {
+          "seed": 4,
+          "kind": "cited_by_seed"
+        }
+      ],
+      "expected": "cited by seeds 1 and 4"
+    },
+    {
+      "name": "three seeds one way",
+      "links": [
+        {
+          "seed": 1,
+          "kind": "cites_seed"
+        },
+        {
+          "seed": 2,
+          "kind": "cites_seed"
+        },
+        {
+          "seed": 5,
+          "kind": "cites_seed"
+        }
+      ],
+      "expected": "cites seeds 1, 2 and 5"
+    },
+    {
+      "name": "both ways",
+      "links": [
+        {
+          "seed": 1,
+          "kind": "cited_by_seed"
+        },
+        {
+          "seed": 2,
+          "kind": "cites_seed"
+        },
+        {
+          "seed": 4,
+          "kind": "cited_by_seed"
+        }
+      ],
+      "expected": "cited by seeds 1 and 4; cites seed 2"
+    },
+    {
+      "name": "both ways with the same seed",
+      "links": [
+        {
+          "seed": 1,
+          "kind": "cited_by_seed"
+        },
+        {
+          "seed": 1,
+          "kind": "cites_seed"
+        }
+      ],
+      "expected": "cited by seed 1; cites seed 1"
+    }
+  ],
+  "facts": [
+    {
+      "name": "both directions, nothing left out",
+      "facts": {
+        "date": "2026-12-13",
+        "direction": "both",
+        "seeds": 3,
+        "seedsNotFound": 0,
+        "backward": 58,
+        "forward": 261,
+        "backwardNotInPubmed": 0,
+        "noReferenceList": [],
+        "cut": 0,
+        "citationsPerSeed": 200,
+        "citingOrder": "most_cited",
+        "candidates": 312,
+        "minSeeds": 1,
+        "kept": 312
+      },
+      "expectedSummary": "Snowballing from 3 seeds found 312 records in PubMed.",
+      "expectedMethods": "Citation searching was carried out on 13 December 2026 using citation data from OpenAlex (https://openalex.org), starting from 3 PubMed records. Backward: the works in each seed's reference list, as OpenAlex records it (58 records). Forward: the works OpenAlex lists as citing each seed (261 records). Only works with a PubMed record were taken. Retracted and withdrawn records were not left out. After repeats and the seeds themselves were removed, 312 records remained."
+    },
+    {
+      "name": "one seed, one record each way",
+      "facts": {
+        "date": "2027-01-02",
+        "direction": "both",
+        "seeds": 1,
+        "seedsNotFound": 0,
+        "backward": 1,
+        "forward": 1,
+        "backwardNotInPubmed": 0,
+        "noReferenceList": [],
+        "cut": 0,
+        "citationsPerSeed": 200,
+        "citingOrder": "most_cited",
+        "candidates": 1,
+        "minSeeds": 1,
+        "kept": 1
+      },
+      "expectedSummary": "Snowballing from 1 seed found 1 record in PubMed.",
+      "expectedMethods": "Citation searching was carried out on 2 January 2027 using citation data from OpenAlex (https://openalex.org), starting from 1 PubMed record. Backward: the works in each seed's reference list, as OpenAlex records it (1 record). Forward: the works OpenAlex lists as citing each seed (1 record). Only works with a PubMed record were taken. Retracted and withdrawn records were not left out. After repeats and the seeds themselves were removed, 1 record remained."
+    },
+    {
+      "name": "a seed not found, works with no PubMed record, a seed with no reference list, a seed cut",
+      "facts": {
+        "date": "2026-12-13",
+        "direction": "both",
+        "seeds": 3,
+        "seedsNotFound": 1,
+        "backward": 58,
+        "forward": 261,
+        "backwardNotInPubmed": 8,
+        "noReferenceList": [
+          2
+        ],
+        "cut": 1,
+        "citationsPerSeed": 200,
+        "citingOrder": "most_cited",
+        "candidates": 312,
+        "minSeeds": 1,
+        "kept": 312
+      },
+      "expectedSummary": "Snowballing from 2 seeds (1 more could not be found in OpenAlex) found 312 records in PubMed.",
+      "expectedMethods": "Citation searching was carried out on 13 December 2026 using citation data from OpenAlex (https://openalex.org), starting from 2 PubMed records. OpenAlex had no record for 1 further seed. Backward: the works in each seed's reference list, as OpenAlex records it (58 records; 8 further cited works have no PubMed record; OpenAlex holds no reference list for seed 2). Forward: the works OpenAlex lists as citing each seed (261 records; for 1 seed with more than 200 such works, only the 200 most cited were taken). Only works with a PubMed record were taken. Retracted and withdrawn records were not left out. After repeats and the seeds themselves were removed, 312 records remained."
+    },
+    {
+      "name": "several of each, newest citing first, thousands",
+      "facts": {
+        "date": "2026-12-13",
+        "direction": "both",
+        "seeds": 40,
+        "seedsNotFound": 3,
+        "backward": 1204,
+        "forward": 5310,
+        "backwardNotInPubmed": 1,
+        "noReferenceList": [
+          2,
+          5,
+          9
+        ],
+        "cut": 4,
+        "citationsPerSeed": 1000,
+        "citingOrder": "newest",
+        "candidates": 6102,
+        "minSeeds": 1,
+        "kept": 6102
+      },
+      "expectedSummary": "Snowballing from 37 seeds (3 more could not be found in OpenAlex) found 6,102 records in PubMed.",
+      "expectedMethods": "Citation searching was carried out on 13 December 2026 using citation data from OpenAlex (https://openalex.org), starting from 37 PubMed records. OpenAlex had no record for 3 further seeds. Backward: the works in each seed's reference list, as OpenAlex records it (1,204 records; 1 further cited work has no PubMed record; OpenAlex holds no reference list for seeds 2, 5 and 9). Forward: the works OpenAlex lists as citing each seed (5,310 records; for 4 seeds with more than 1,000 such works, only the 1,000 newest were taken). Only works with a PubMed record were taken. Retracted and withdrawn records were not left out. After repeats and the seeds themselves were removed, 6,102 records remained."
+    },
+    {
+      "name": "backward only",
+      "facts": {
+        "date": "2026-12-13",
+        "direction": "backward",
+        "seeds": 3,
+        "seedsNotFound": 0,
+        "backward": 58,
+        "forward": 0,
+        "backwardNotInPubmed": 0,
+        "noReferenceList": [],
+        "cut": 0,
+        "citationsPerSeed": 200,
+        "citingOrder": "most_cited",
+        "candidates": 58,
+        "minSeeds": 1,
+        "kept": 58
+      },
+      "expectedSummary": "Snowballing from 3 seeds found 58 records in PubMed.",
+      "expectedMethods": "Citation searching was carried out on 13 December 2026 using citation data from OpenAlex (https://openalex.org), starting from 3 PubMed records. Backward: the works in each seed's reference list, as OpenAlex records it (58 records). Only works with a PubMed record were taken. Retracted and withdrawn records were not left out. After repeats and the seeds themselves were removed, 58 records remained."
+    },
+    {
+      "name": "forward only",
+      "facts": {
+        "date": "2026-12-13",
+        "direction": "forward",
+        "seeds": 3,
+        "seedsNotFound": 0,
+        "backward": 0,
+        "forward": 261,
+        "backwardNotInPubmed": 0,
+        "noReferenceList": [],
+        "cut": 2,
+        "citationsPerSeed": 200,
+        "citingOrder": "most_cited",
+        "candidates": 261,
+        "minSeeds": 1,
+        "kept": 261
+      },
+      "expectedSummary": "Snowballing from 3 seeds found 261 records in PubMed.",
+      "expectedMethods": "Citation searching was carried out on 13 December 2026 using citation data from OpenAlex (https://openalex.org), starting from 3 PubMed records. Forward: the works OpenAlex lists as citing each seed (261 records; for 2 seeds with more than 200 such works, only the 200 most cited were taken). Only works with a PubMed record were taken. Retracted and withdrawn records were not left out. After repeats and the seeds themselves were removed, 261 records remained."
+    },
+    {
+      "name": "kept to records linked to two or more seeds",
+      "facts": {
+        "date": "2026-12-13",
+        "direction": "both",
+        "seeds": 3,
+        "seedsNotFound": 0,
+        "backward": 58,
+        "forward": 261,
+        "backwardNotInPubmed": 0,
+        "noReferenceList": [],
+        "cut": 0,
+        "citationsPerSeed": 200,
+        "citingOrder": "most_cited",
+        "candidates": 312,
+        "minSeeds": 2,
+        "kept": 14
+      },
+      "expectedSummary": "Snowballing from 3 seeds found 312 records in PubMed, 14 of them linked to 2 or more seeds.",
+      "expectedMethods": "Citation searching was carried out on 13 December 2026 using citation data from OpenAlex (https://openalex.org), starting from 3 PubMed records. Backward: the works in each seed's reference list, as OpenAlex records it (58 records). Forward: the works OpenAlex lists as citing each seed (261 records). Only works with a PubMed record were taken. Retracted and withdrawn records were not left out. After repeats and the seeds themselves were removed, 312 records remained, of which 14 are linked to 2 or more seeds."
+    },
+    {
+      "name": "kept to three or more, one left",
+      "facts": {
+        "date": "2026-12-13",
+        "direction": "both",
+        "seeds": 3,
+        "seedsNotFound": 0,
+        "backward": 58,
+        "forward": 261,
+        "backwardNotInPubmed": 0,
+        "noReferenceList": [],
+        "cut": 0,
+        "citationsPerSeed": 200,
+        "citingOrder": "most_cited",
+        "candidates": 312,
+        "minSeeds": 3,
+        "kept": 1
+      },
+      "expectedSummary": "Snowballing from 3 seeds found 312 records in PubMed, 1 of them linked to 3 or more seeds.",
+      "expectedMethods": "Citation searching was carried out on 13 December 2026 using citation data from OpenAlex (https://openalex.org), starting from 3 PubMed records. Backward: the works in each seed's reference list, as OpenAlex records it (58 records). Forward: the works OpenAlex lists as citing each seed (261 records). Only works with a PubMed record were taken. Retracted and withdrawn records were not left out. After repeats and the seeds themselves were removed, 312 records remained, of which 1 is linked to 3 or more seeds."
+    },
+    {
+      "name": "nothing found",
+      "facts": {
+        "date": "2026-12-13",
+        "direction": "both",
+        "seeds": 3,
+        "seedsNotFound": 0,
+        "backward": 0,
+        "forward": 0,
+        "backwardNotInPubmed": 0,
+        "noReferenceList": [],
+        "cut": 0,
+        "citationsPerSeed": 200,
+        "citingOrder": "most_cited",
+        "candidates": 0,
+        "minSeeds": 1,
+        "kept": 0
+      },
+      "expectedSummary": "Snowballing from 3 seeds found no other PubMed records.",
+      "expectedMethods": "Citation searching was carried out on 13 December 2026 using citation data from OpenAlex (https://openalex.org), starting from 3 PubMed records. Backward: the works in each seed's reference list, as OpenAlex records it (0 records). Forward: the works OpenAlex lists as citing each seed (0 records). Only works with a PubMed record were taken. Retracted and withdrawn records were not left out. After repeats and the seeds themselves were removed, 0 records remained."
+    }
+  ],
+  "later": [
+    {
+      "name": "a 2019 seed listed as citing a 2025 record",
+      "links": [
+        {
+          "seed": 3,
+          "kind": "cited_by_seed"
+        }
+      ],
+      "year": "2025",
+      "seedYears": [
+        2023,
+        2022,
+        2019
+      ],
+      "expected": {
+        "seeds": [
+          3
+        ],
+        "note": "Dated 2025 in PubMed, after seed 3, which cites it. This is probably a later version of the work cited: OpenAlex keeps the versions of a work, such as the updates of a Cochrane review, as one record."
+      }
+    },
+    {
+      "name": "two seeds, both earlier",
+      "links": [
+        {
+          "seed": 1,
+          "kind": "cited_by_seed"
+        },
+        {
+          "seed": 3,
+          "kind": "cited_by_seed"
+        }
+      ],
+      "year": "2026",
+      "seedYears": [
+        2019,
+        2022,
+        2019
+      ],
+      "expected": {
+        "seeds": [
+          1,
+          3
+        ],
+        "note": "Dated 2026 in PubMed, after seeds 1 and 3, which cite it. This is probably a later version of the work cited: OpenAlex keeps the versions of a work, such as the updates of a Cochrane review, as one record."
+      }
+    },
+    {
+      "name": "only the seeds that are earlier are named",
+      "links": [
+        {
+          "seed": 1,
+          "kind": "cited_by_seed"
+        },
+        {
+          "seed": 2,
+          "kind": "cited_by_seed"
+        }
+      ],
+      "year": "2025",
+      "seedYears": [
+        2019,
+        2024
+      ],
+      "expected": {
+        "seeds": [
+          1
+        ],
+        "note": "Dated 2025 in PubMed, after seed 1, which cites it. This is probably a later version of the work cited: OpenAlex keeps the versions of a work, such as the updates of a Cochrane review, as one record."
+      }
+    },
+    {
+      "name": "one year later is allowed: cited in press",
+      "links": [
+        {
+          "seed": 1,
+          "kind": "cited_by_seed"
+        }
+      ],
+      "year": "2020",
+      "seedYears": [
+        2019
+      ],
+      "expected": null
+    },
+    {
+      "name": "the same year",
+      "links": [
+        {
+          "seed": 1,
+          "kind": "cited_by_seed"
+        }
+      ],
+      "year": "2019",
+      "seedYears": [
+        2019
+      ],
+      "expected": null
+    },
+    {
+      "name": "a citing record is meant to be later",
+      "links": [
+        {
+          "seed": 1,
+          "kind": "cites_seed"
+        }
+      ],
+      "year": "2025",
+      "seedYears": [
+        2019
+      ],
+      "expected": null
+    },
+    {
+      "name": "cited by one seed and citing another: only the first counts",
+      "links": [
+        {
+          "seed": 1,
+          "kind": "cited_by_seed"
+        },
+        {
+          "seed": 2,
+          "kind": "cites_seed"
+        }
+      ],
+      "year": "2025",
+      "seedYears": [
+        2019,
+        2015
+      ],
+      "expected": {
+        "seeds": [
+          1
+        ],
+        "note": "Dated 2025 in PubMed, after seed 1, which cites it. This is probably a later version of the work cited: OpenAlex keeps the versions of a work, such as the updates of a Cochrane review, as one record."
+      }
+    },
+    {
+      "name": "a year given as a number",
+      "links": [
+        {
+          "seed": 1,
+          "kind": "cited_by_seed"
+        }
+      ],
+      "year": 2025,
+      "seedYears": [
+        2019
+      ],
+      "expected": {
+        "seeds": [
+          1
+        ],
+        "note": "Dated 2025 in PubMed, after seed 1, which cites it. This is probably a later version of the work cited: OpenAlex keeps the versions of a work, such as the updates of a Cochrane review, as one record."
+      }
+    },
+    {
+      "name": "a year with a month after it",
+      "links": [
+        {
+          "seed": 1,
+          "kind": "cited_by_seed"
+        }
+      ],
+      "year": "2025 Jul",
+      "seedYears": [
+        2019
+      ],
+      "expected": {
+        "seeds": [
+          1
+        ],
+        "note": "Dated 2025 in PubMed, after seed 1, which cites it. This is probably a later version of the work cited: OpenAlex keeps the versions of a work, such as the updates of a Cochrane review, as one record."
+      }
+    },
+    {
+      "name": "no year on the record",
+      "links": [
+        {
+          "seed": 1,
+          "kind": "cited_by_seed"
+        }
+      ],
+      "year": "",
+      "seedYears": [
+        2019
+      ],
+      "expected": null
+    },
+    {
+      "name": "no year for the seed",
+      "links": [
+        {
+          "seed": 1,
+          "kind": "cited_by_seed"
+        }
+      ],
+      "year": "2025",
+      "seedYears": [
+        null
+      ],
+      "expected": null
+    }
+  ]
+}

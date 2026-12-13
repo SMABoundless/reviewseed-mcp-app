@@ -16,6 +16,8 @@ import { isSlowLookup, SLOW_LOOKUP_MS, SLOW_LOOKUP_NOTICE } from "../server/mesh
 import { unmatchedSummary, type LookupResult, type UnmatchedReport } from "../server/lookup.js";
 import { buildExportFile, type ExportFile, type ExportFormat } from "../server/export-file.js";
 import { flagCoverageNote, isPulled, pulledSummary, recordFlags } from "../server/flags.js";
+import type { SnowballReport, SnowballResult } from "../server/snowball-run.js";
+import { seedNumbers } from "../server/snowball.js";
 import { copyText } from "./copy.js";
 import { foldKey, recallFold, rememberFold, startsOpen } from "./fold-state.js";
 import { NO_RESULTS, summarize, type PanelSummary } from "./fold-summary.js";
@@ -109,7 +111,9 @@ MeSH / Thesaurus: a vocabulary explorer — search by heading OR synonym ("heart
   { heading: "02 — Select records and harvest", body:
     `Each card shows title, authors, journal, year, and its MeSH headings / ERIC descriptors / keywords as clickable chips.
 
-Select records by clicking a card, then Harvest from N selected — or click individual chips to harvest one term at a time. Click an author's name to pull up everything they've published.` },
+Select records by clicking a card, then Harvest from N selected — or click individual chips to harvest one term at a time. Click an author's name to pull up everything they've published.
+
+Snowball (PubMed only): tick the records you trust and press Snowball from N. ReviewSeed lists the PubMed records they cite and the ones that cite them, the best-connected first, each saying which seeds it is linked to. Citation links come from OpenAlex; works with no PubMed record are left out. The box above the list has a paragraph for your methods section.` },
   { heading: "03 — Explore the vocabulary directly", body:
     `In the MeSH/Thesaurus tab, expand any result for its scope note (MeSH), entry terms / Use-For synonyms (addable as keywords), and broader/narrower headings you can click to walk the hierarchy — without leaving the tab. The MeSH pool is shared between PubMed and Trials.` },
   { heading: "04 — Build your search string", body:
@@ -184,6 +188,46 @@ function UnmatchedNotice({ c, report }: { c: Theme; report: UnmatchedReport }) {
         ))}
       </ul>
       {report.unmatchedMore ? <div style={{ marginTop: 6, color: c.ink3, fontSize: 11.5 }}>…and {report.unmatchedMore} more.</div> : null}
+    </div>
+  );
+}
+
+// What a snowballing found, above the list of candidates: the seeds by
+// number (the numbers the records below refer to), what was left out, and a
+// paragraph for a review's methods section.
+function SnowballNotice({ c, report, onBack }: { c: Theme; report: SnowballReport; onBack: (() => void) | null }) {
+  const [copyState, copy] = useCopy();
+  const cut = report.seeds.filter(s => s.cut);
+  const small = { fontSize: 11.5, color: c.ink3, lineHeight: 1.5 } as const;
+  return (
+    <div role="status" style={{ marginBottom: 12, padding: "10px 12px", background: c.chipBg, border: `1px solid ${c.line}`, borderRadius: 3, fontSize: 12, color: c.ink2 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
+        <div style={{ fontWeight: 600, color: c.ink }}>{report.summary}</div>
+        {onBack && <button type="button" onClick={onBack} style={{ ...tbBtn(c), padding: "3px 10px", fontSize: 11.5 }}>← Back to the seeds</button>}
+      </div>
+      {report.shown < report.kept && <div style={{ ...small, marginTop: 4 }}>Showing the {report.shown} best-connected of {report.kept.toLocaleString("en-US")}.</div>}
+      <ol style={{ margin: "8px 0 0", paddingLeft: 22 }}>
+        {report.seeds.map(s => (
+          <li key={s.pmid} style={{ marginTop: 2, lineHeight: 1.45 }}>
+            {s.found
+              ? <><span style={{ color: c.ink }}>{s.title || "Untitled"}</span><span style={{ color: c.ink3 }}>{s.year ? ` (${s.year})` : ""} · {s.pmid}</span></>
+              : <span style={{ color: c.error }}>PMID {s.pmid}: OpenAlex has no record, so it was not snowballed.</span>}
+          </li>
+        ))}
+      </ol>
+      {cut.length > 0 && (
+        <div style={{ ...small, marginTop: 6 }}>
+          S{seedNumbers(cut.map(s => s.n)).slice(1)} {cut.length === 1 ? "has" : "have"} more than {report.citationsPerSeed.toLocaleString("en-US")} citing records; only the {report.citationsPerSeed.toLocaleString("en-US")} {report.citingOrder === "newest" ? "newest" : "most cited"} were read.
+        </div>
+      )}
+      {report.notReturnedByPubmed > 0 && <div style={{ ...small, marginTop: 6 }}>PubMed returned nothing for {report.notReturnedByPubmed} of the candidates, so {report.notReturnedByPubmed === 1 ? "it is" : "they are"} not listed.</div>}
+      <details style={{ marginTop: 8 }}>
+        <summary style={{ cursor: "pointer", color: c.accent, fontSize: 12 }}>For your methods section</summary>
+        <p style={{ margin: "6px 0", lineHeight: 1.55, color: c.ink2 }}>{report.methods}</p>
+        <button type="button" onClick={() => copy(report.methods)} style={{ ...tbBtn(c), padding: "3px 10px", fontSize: 11.5 }}>
+          {copyState === "copied" ? "✓ Copied" : copyState === "failed" ? "Couldn't copy — select the text" : "Copy paragraph"}
+        </button>
+      </details>
     </div>
   );
 }
@@ -835,6 +879,9 @@ function ReviewSeed() {
   const [unmatched, setUnmatched] = useState<UnmatchedReport | null>(null);
   const [articles, setArticles] = useState<Article[]>([]);
   const [selected, setSelected] = useState(new Set<string>());
+  // Set while the list shows a snowballing's candidates and not a search or
+  // lookup. `back` is the list it was run from, so the seeds are one click away.
+  const [snowball, setSnowball] = useState<{ report: SnowballReport; back: { articles: Article[]; total: number; selected: Set<string>; page: number } | null } | null>(null);
   const [pool, setPool] = useState<Pool>({ keywords: [], mesh: [], eric: [], queries: [], ericQueries: [], ctQueries: [] });
   // Reporting foundations, no UI of their own yet: where each pooled term came
   // from, and every search actually executed (date + count per database, which
@@ -912,6 +959,11 @@ function ReviewSeed() {
         setSource(src); setMode("search");
         if (parsed.query) setQuery(parsed.query);
         if (parsed.articles) applyResult(parsed);
+      } else if (toolName === "reviewseed_snowball") {
+        // Snowballing is PubMed only, and the call carries no source
+        setSource("pubmed"); setMode("search");
+        applyResult(parsed);
+        if (parsed.snowball) setSnowball({ report: parsed.snowball, back: null });
       }
     };
 
@@ -924,7 +976,7 @@ function ReviewSeed() {
   }, []);
   useEffect(() => {
     if (skipNextResetRef.current) { skipNextResetRef.current = false; return; }
-    setQuery(""); setPasteText(""); setArticles([]); setSelected(new Set()); setError(""); setPage(1); setUnmatched(null);
+    setQuery(""); setPasteText(""); setArticles([]); setSelected(new Set()); setError(""); setPage(1); setUnmatched(null); setSnowball(null);
   }, [source, mode]);
 
   const setField = (term: string, field: string) => setKwFields(p => ({ ...p, [term]: field }));
@@ -985,6 +1037,8 @@ function ReviewSeed() {
   // inside the server tool, so logging what the UI sent would misreport what
   // actually ran; they're omitted deliberately rather than approximated.
   const applyResult = (r: { articles: Article[]; total?: number; error?: string }, log?: { source: Source; query: string }) => {
+    // Any new list replaces a snowballing's candidates; doSnowball sets its own afterwards
+    setSnowball(null);
     if (r.error) { setError(r.error); setArticles([]); return; }
     setArticles(r.articles); setTotal(r.total ?? r.articles.length);
     if (log) setSearchLog(l => [...l, { at: new Date().toISOString(), source: log.source, query: log.query, total: r.total ?? r.articles.length }]);
@@ -1019,6 +1073,32 @@ function ReviewSeed() {
     try { applyResult(await callTool("reviewseed_author_search", { source, name, page: 1 })); }
     catch { setError("Author search failed."); }
     setLoading(false);
+  };
+
+  // Snowballing from the ticked records. A failure, or a run that finds
+  // nothing, leaves the list as it was: the seeds took effort to choose.
+  const SNOWBALL_SEEDS = 50;
+  const doSnowball = async () => {
+    const seeds = articles.filter(a => selected.has(a.pmid)).map(a => a.pmid).slice(0, SNOWBALL_SEEDS);
+    if (!seeds.length || source !== "pubmed") return;
+    setLoading(true); setError("");
+    try {
+      const r = await callTool<SnowballResult>("reviewseed_snowball", { pmids: seeds, limit: 25 });
+      if ("error" in r) setError(r.error);
+      else if (!r.articles.length) setError(r.snowball.summary);
+      else {
+        const back = snowball?.back ?? { articles, total, selected, page };
+        applyResult(r);
+        setSnowball({ report: r.snowball, back });
+        setSelected(new Set());
+      }
+    } catch { setError("Snowballing failed. Check your connection and try again."); }
+    setLoading(false);
+  };
+  const backToSeeds = () => {
+    const back = snowball?.back;
+    if (!back) return;
+    setArticles(back.articles); setTotal(back.total); setSelected(back.selected); setPage(back.page); setError(""); setSnowball(null);
   };
 
   const harvestSelected = () => {
@@ -1057,6 +1137,7 @@ function ReviewSeed() {
     pulled: articles.filter(isPulled).length,
     unmatched: unmatched ? unmatched.unmatched.length + (unmatched.unmatchedMore ?? 0) : 0,
     poolSize: totalHarvested,
+    snowballSeeds: snowball ? snowball.report.seeds.filter(s => s.found).length : 0,
   });
 
   return (
@@ -1182,7 +1263,7 @@ function ReviewSeed() {
         {mode !== "vocab" && articles.length > 0 && (
           <section style={{ marginBottom: 24 }}>
             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
-              <div style={{ fontFamily: SERIF, fontSize: 17, fontWeight: 500, color: c.ink }}>Results <span style={{ fontFamily: SANS, fontWeight: 400, fontSize: 12.5, color: c.ink3 }}>({total} total · {selected.size} selected)</span></div>
+              <div style={{ fontFamily: SERIF, fontSize: 17, fontWeight: 500, color: c.ink }}>{snowball ? "Snowball candidates" : "Results"} <span style={{ fontFamily: SANS, fontWeight: 400, fontSize: 12.5, color: c.ink3 }}>({total} total · {selected.size} selected)</span></div>
               <div style={{ display: "flex", gap: 8 }}>
                 <button onClick={() => setSelected(new Set(articles.map(a => a.pmid)))} style={tbBtn(c)}>Select All</button>
                 <button onClick={() => setSelected(new Set())} style={tbBtn(c)}>Clear</button>
@@ -1190,11 +1271,19 @@ function ReviewSeed() {
                   style={{ fontSize: 12, padding: "6px 14px", background: selected.size ? c.ink : c.line, color: c.surface, border: "none", borderRadius: 4, cursor: selected.size ? "pointer" : "not-allowed", fontWeight: 500, fontFamily: SANS, letterSpacing: 0.2 }}>
                   Harvest from {selected.size}
                 </button>
+                {source === "pubmed" && (
+                  <button onClick={doSnowball} disabled={!selected.size || loading}
+                    title={selected.size > SNOWBALL_SEEDS ? `Finds the PubMed records these cite and the ones that cite them. Only the first ${SNOWBALL_SEEDS} ticked records are used.` : "Finds the PubMed records these cite and the ones that cite them"}
+                    style={{ ...tbBtn(c), cursor: selected.size && !loading ? "pointer" : "not-allowed", opacity: selected.size && !loading ? 1 : 0.5 }}>
+                    Snowball from {Math.min(selected.size, SNOWBALL_SEEDS)}
+                  </button>
+                )}
               </div>
             </div>
+            {snowball && <SnowballNotice c={c} report={snowball.report} onBack={snowball.back ? backToSeeds : null} />}
             {articles.some(isPulled) && (
               <div role="status" style={{ marginBottom: 12, padding: "8px 12px", background: c.errorBg, color: c.error, borderRadius: 3, fontSize: 12, fontWeight: 500, lineHeight: 1.5 }}>
-                {pulledSummary(articles)}{mode === "paste" ? " A lookup leaves such records unticked; tick one by hand to harvest or export it." : " Each is marked below."}
+                {pulledSummary(articles)}{mode === "paste" && !snowball ? " A lookup leaves such records unticked; tick one by hand to harvest or export it." : " Each is marked below."}
               </div>
             )}
             {/* No badges on these sources means "not checked", not "none retracted" */}
@@ -1223,6 +1312,14 @@ function ReviewSeed() {
                     ))}
                     {" "}· {a.journal}{a.year ? ` (${a.year})` : ""} · {a.pmid}{a.ctStatus ? ` · ${a.ctStatus}` : ""}
                   </div>
+                  {snowball?.report.links[a.pmid] && (
+                    <div style={{ fontSize: 11.5, color: c.accent, marginBottom: 6, fontFamily: SANS, fontWeight: 500 }}>
+                      {snowball.report.links[a.pmid].text.replace(/^./, ch => ch.toUpperCase())}
+                      {snowball.report.links[a.pmid].note && (
+                        <div style={{ color: c.ink3, fontWeight: 400, marginTop: 2 }}>{snowball.report.links[a.pmid].note}</div>
+                      )}
+                    </div>
+                  )}
                   {(a.keywords.length > 0 || a.mesh.length > 0 || a.eric.length > 0) && (
                     <div onClick={e => e.stopPropagation()} style={{ display: "flex", flexWrap: "wrap" }}>
                       {a.keywords.map(t => <Chip key={t} c={c} term={t} type="keyword" selected={pool.keywords.includes(t)} onClick={() => addToPool("keyword", t, { from: "seed", ids: [a.pmid] })} />)}
@@ -1233,7 +1330,7 @@ function ReviewSeed() {
                 </div>
               );
             })}
-            {mode === "search" && (
+            {mode === "search" && !snowball && (
               <div style={{ display: "flex", gap: 4, alignItems: "center", marginTop: 8 }}>
                 <button onClick={() => doSearch(page - 1)} disabled={page <= 1 || loading} style={{ padding: "4px 10px", border: `1px solid ${c.line}`, borderRadius: 3, background: c.surface, color: c.ink2, cursor: page > 1 ? "pointer" : "default", fontFamily: SANS, fontSize: 12 }}>← Prev</button>
                 <span style={{ fontSize: 11.5, padding: "0 4px", color: c.ink3, fontFamily: MONO }}>p.{page}{page >= 5 ? " (max)" : ""}</span>

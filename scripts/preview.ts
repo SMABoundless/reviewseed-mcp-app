@@ -32,6 +32,8 @@ import { join } from "node:path";
 import { createServer } from "../server.js";
 import { ERIC_ADV_FIELDS } from "../server/eric.js";
 import type { LookupResult } from "../server/lookup.js";
+import type { SnowballResult } from "../server/snowball-run.js";
+import { laterVersion } from "../server/snowball.js";
 import { PUBMED_FIELDS } from "../server/pubmed.js";
 import { CT_ADV_FIELDS } from "../server/trials.js";
 import type { AdvField, Article, SearchResult, Source, VocabDetails, VocabRow } from "../server/types.js";
@@ -113,6 +115,36 @@ const LOOKUP: Record<Source, LookupResult> = {
   trials: lookupOf("trials", "ClinicalTrials.gov"),
 };
 
+// A snowballing from the first three made-up records: one seed OpenAlex does
+// not hold, one cut at the cap, and the retracted record among the candidates.
+const snowballed = pubmedArticles.slice(1, 6);
+const SNOWBALL: SnowballResult = {
+  articles: snowballed,
+  total: 312,
+  snowball: {
+    direction: "both", citationsPerSeed: 1000, citingOrder: "most_cited", minSeeds: 1,
+    seeds: [
+      { n: 1, pmid: "30567700", found: true, title: pubmedArticles[0].title, year: 2025, references: 41, referencesInPubmed: 36, citing: 1840, cut: true },
+      { n: 2, pmid: "30567706", found: true, title: "A made-up second seed", year: 2019, references: 28, referencesInPubmed: 25, citing: 96, cut: false },
+      { n: 3, pmid: "99999999", found: false, title: "", year: null, references: null, referencesInPubmed: null, citing: null, cut: false },
+    ],
+    seedsNotFound: ["99999999"],
+    candidates: 312, kept: 312, shown: snowballed.length,
+    bySeeds: [{ seeds: 2, records: 14 }, { seeds: 1, records: 298 }],
+    links: Object.fromEntries(snowballed.map((a, i) => [a.pmid, {
+      seeds: i < 2 ? 2 : 1, citations: 900 - i * 150,
+      text: ["cited by seeds 1 and 2", "cited by seed 1; cites seed 2", "cites seed 1", "cited by seed 2", "cites seed 2"][i],
+      // One record dated after the seed that cites it, to show the note
+      ...(i === 3 ? { laterThanSeeds: [2], note: laterVersion([{ seed: 2, kind: "cited_by_seed" }], a.year, [2025, 2019, null])?.note } : {}),
+    }])),
+    citedNotInPubmed: 8,
+    notReturnedByPubmed: 1,
+    notes: [],
+    summary: "Snowballing from 2 seeds (1 more could not be found in OpenAlex) found 312 records in PubMed.",
+    methods: "Citation searching was carried out on 13 December 2026 using citation data from OpenAlex (https://openalex.org), starting from 2 PubMed records. OpenAlex had no record for 1 further seed. Backward: the works in each seed's reference list, as OpenAlex records it (58 records; 8 further cited works have no PubMed record). Forward: the works OpenAlex lists as citing each seed (261 records; for 1 seed with more than 1,000 such works, only the 1,000 most cited were taken). Only works with a PubMed record were taken. Retracted and withdrawn records were not left out. After repeats and the seeds themselves were removed, 312 records remained.",
+  },
+};
+
 const FIELDS: Record<Source, AdvField[]> = { pubmed: PUBMED_FIELDS, eric: ERIC_ADV_FIELDS, trials: CT_ADV_FIELDS };
 
 const VOCAB_ROWS: Record<"mesh" | "eric", VocabRow[]> = {
@@ -149,6 +181,8 @@ const ANSWERS = {
   reviewseed_search: SEARCH,
   reviewseed_author_search: SEARCH,
   reviewseed_lookup: LOOKUP,
+  // Snowballing is PubMed only, so there is one answer whatever the call says
+  reviewseed_snowball: { pubmed: SNOWBALL },
   reviewseed_advanced_search: FIELDS,
   reviewseed_vocab_search: { mesh: { rows: VOCAB_ROWS.mesh }, eric: { rows: VOCAB_ROWS.eric } },
   reviewseed_vocab_details: VOCAB_DETAILS,
@@ -173,6 +207,7 @@ const PAGES: Record<string, Page> = {
   "search-empty": { tool: "reviewseed_search", args: { source: "pubmed", query: "zzzz nothing matches this" }, result: NOTHING },
   "search-failed": { tool: "reviewseed_search", args: { source: "pubmed", query: "burnout" }, result: { error: "PubMed search failed: 429 Too Many Requests" } },
   lookup: { tool: "reviewseed_lookup", args: { source: "pubmed", text: "30567700\n30567701\n30567702\n99999999\nPlaceholder A. An article nobody wrote. 2019." }, result: LOOKUP.pubmed },
+  snowball: { tool: "reviewseed_snowball", args: { pmids: ["30567700", "30567706", "99999999"] }, result: SNOWBALL },
   "advanced-search": {
     tool: "reviewseed_advanced_search",
     args: { source: "pubmed", rows: [{ field: "ti", value: "burnout" }, { field: "pt", value: "Randomized Controlled Trial", op: "AND" }] },
@@ -243,6 +278,7 @@ const HOST_SCRIPT = `
       // A stand-in string, not the source's real syntax
       return { query: rows.map((r, i) => (i ? (r.op || "AND") + " " : "") + r.value + "[" + r.field + "]").join(" ") };
     }
+    if (name === "reviewseed_snowball") return table.pubmed;
     return table[args.source || args.vocab] || null;
   }
 
