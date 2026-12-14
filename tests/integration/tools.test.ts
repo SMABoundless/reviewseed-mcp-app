@@ -1262,6 +1262,22 @@ test("snowball reports a clean error when no seed is found, and when OpenAlex's 
   assert.equal(mock.callsMatching("api.openalex.org").length, 2, "one retry, then a clear error");
 });
 
+test("snowball tries again after a passing server error from OpenAlex, and says so plainly when it does not pass", async () => {
+  // The second seed's citing list answers 504 once, then normally
+  const routes = SNOWBALL_ROUTES();
+  const citing2 = routes.find(r => r.match === "filter=cites:W2,")!;
+  mock = installMockFetch(routes.map(r => r === citing2 ? { match: r.match, sequence: [{ status: 504, body: "" }, { body: r.body }] } : r));
+  const ok = payload(await call("reviewseed_snowball", { pmids: ["101", "102"] }));
+  assert.deepEqual(ok.articles.map((a: any) => a.pmid), ["201", "301", "302"], "the retry read the list, so nothing is missing");
+  assert.equal(mock.callsMatching("filter=cites:W2,").length, 2);
+  mock.restore();
+
+  mock = installMockFetch([{ match: "api.openalex.org", status: 503, body: "" }]);
+  const down = payload(await call("reviewseed_snowball", { pmids: ["101"] }));
+  assert.match(down.error, /OpenAlex is having trouble at the moment \(HTTP 503\).*Try again in a minute\./);
+  assert.equal(mock.callsMatching("api.openalex.org").length, 2, "one retry, not more");
+});
+
 test("snowball flags a retracted candidate and brief detail drops abstracts", async () => {
   const routes = SNOWBALL_ROUTES();
   routes[4] = { match: "efetch.fcgi", body: efetchXml([{ pmid: "201", title: "Cited by both" }]).replace("<PublicationType>Journal Article</PublicationType>", "<PublicationType>Retracted Publication</PublicationType>") };

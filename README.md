@@ -332,6 +332,8 @@ how it is linked ("cited by seeds 1 and 4; cites seed 2"). **Back to the seeds**
   a 2019 seed that cited a Cochrane review can come back "citing" its 2025 update. A record PubMed dates more than a
   year after a seed listed as citing it carries a `note` in `snowball.links`, shown under the record in the panel.
 - **Seeds with no citation data** are listed in `seedsNotFound` and named in the panel, and the rest are still read.
+- **When OpenAlex falters.** A network failure, a 429 or a server error is tried once more before the tool gives up,
+  because a snowballing is several requests and one passing 504 would otherwise throw the rest away.
 - **Retracted records are not left out.** They come back flagged, as everywhere else.
 - **For the write-up.** `snowball.methods` is a paragraph saying what was searched, when, from how many seeds and with
   what limits. The panel shows it under "For your methods section" with a copy button.

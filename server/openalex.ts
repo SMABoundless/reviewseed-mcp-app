@@ -72,6 +72,14 @@ async function openalexList(query: string, attempt = 0): Promise<OpenAlexList> {
   }
   if (r.status === 429) throw new Error(`OpenAlex is refusing requests for now (HTTP 429): too many at once, or the daily allowance is used up.${KEY_HINT}`);
   if (r.status === 401 || r.status === 403) throw new Error(`OpenAlex refused the request (HTTP ${r.status}). If OPENALEX_API_KEY is set, check that it is valid.`);
+  // A gateway timeout or other server error is usually over in a moment (seen
+  // live on 2026-12-14: one 504 among slow replies), and a snowballing is
+  // several requests, so one failure should not throw the rest away
+  if (r.status >= 500 && attempt < 1) {
+    await new Promise(res => setTimeout(res, 1500));
+    return openalexList(query, attempt + 1);
+  }
+  if (r.status >= 500) throw new Error(`OpenAlex is having trouble at the moment (HTTP ${r.status}), so the citation links could not be read. Try again in a minute.`);
   throw new Error(`OpenAlex request failed (HTTP ${r.status}).`);
 }
 
