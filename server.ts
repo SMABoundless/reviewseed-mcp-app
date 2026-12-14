@@ -233,7 +233,7 @@ export function createServer(): McpServer {
         "The results are ordinary ReviewSeed records with MeSH headings and keywords, so they can be harvested like any other; retracted " +
         "ones are flagged. `snowball.links` says, for each record by PMID, how it is linked (\"cited by seeds 1 and 4; cites seed 2\"); seed " +
         "numbers follow the order of `pmids`. `snowball.methods` is a paragraph for a review's methods section: pass it on when the user is " +
-        "writing up a search. `snowball.seedsNotFound` lists seeds with no citation data. `snowball.notes` holds what the user should be " +
+        "writing up a search, with `snowball.reference`, the reference OpenAlex asks to be cited. `snowball.seedsNotFound` lists seeds with no citation data. `snowball.notes` holds what the user should be " +
         "told: a seed whose citing records were not all read, and records dated after a seed listed as citing them (later versions of the " +
         "work cited, such as an updated Cochrane review; each carries a `note` in `snowball.links`). `snowball.citedNotInPubmed` counts works " +
         "in the seeds' reference lists that have no PubMed record and so were never candidates; `snowball.notReturnedByPubmed` counts ranked " +

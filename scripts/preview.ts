@@ -33,7 +33,7 @@ import { createServer } from "../server.js";
 import { ERIC_ADV_FIELDS } from "../server/eric.js";
 import type { LookupResult } from "../server/lookup.js";
 import type { SnowballResult } from "../server/snowball-run.js";
-import { laterVersion } from "../server/snowball.js";
+import { laterVersion, OPENALEX_REFERENCE } from "../server/snowball.js";
 import { PUBMED_FIELDS } from "../server/pubmed.js";
 import { CT_ADV_FIELDS } from "../server/trials.js";
 import type { AdvField, Article, SearchResult, Source, VocabDetails, VocabRow } from "../server/types.js";
@@ -141,6 +141,7 @@ const SNOWBALL: SnowballResult = {
     notReturnedByPubmed: 1,
     notes: [],
     summary: "Snowballing from 2 seeds (1 more could not be found in OpenAlex) found 312 records in PubMed.",
+    reference: OPENALEX_REFERENCE,
     methods: "Citation searching was carried out on 13 December 2026 using citation data from OpenAlex (https://openalex.org), starting from 2 PubMed records. OpenAlex had no record for 1 further seed. Backward: the works in each seed's reference list, as OpenAlex records it (58 records; 8 further cited works have no PubMed record). Forward: the works OpenAlex lists as citing each seed (261 records; for 1 seed with more than 1,000 such works, only the 1,000 most cited were taken). Only works with a PubMed record were taken. Retracted and withdrawn records were not left out. After repeats and the seeds themselves were removed, 312 records remained.",
   },
 };

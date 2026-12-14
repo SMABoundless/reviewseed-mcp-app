@@ -336,7 +336,9 @@ how it is linked ("cited by seeds 1 and 4; cites seed 2"). **Back to the seeds**
   because a snowballing is several requests and one passing 504 would otherwise throw the rest away.
 - **Retracted records are not left out.** They come back flagged, as everywhere else.
 - **For the write-up.** `snowball.methods` is a paragraph saying what was searched, when, from how many seeds and with
-  what limits. The panel shows it under "For your methods section" with a copy button.
+  what limits. The panel shows it under "For your methods section" with a copy button, followed by
+  `snowball.reference`: the reference OpenAlex asks to be cited. OpenAlex's data is CC0, so citing it is a courtesy
+  it asks for and not a condition.
 - **Cost.** One OpenAlex request for the seeds, one for every 200 cited works, and one per seed for every 200 citing
   records read: about a dozen requests for ten ordinary seeds and up to five for one cited a thousand times or more,
   at $0.0001 each against OpenAlex's daily allowance.

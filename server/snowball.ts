@@ -4,7 +4,7 @@
 //
 // SHARED LOGIC. The website has a twin of everything in this file as
 // page-globals in its index.html (rankCandidates, linksInWords, bySeeds,
-// laterVersion, snowballSummary, snowballMethods). Both run tests/fixtures/
+// laterVersion, snowballSummary, snowballMethods, OPENALEX_REFERENCE). Both run tests/fixtures/
 // snowball-parity.json. Change the fixture first, then both copies.
 //
 // Everything here is pure: the links are read elsewhere (server/openalex.ts
@@ -136,6 +136,14 @@ export function laterVersion(links: SnowballLink[], year: string | number | null
     note: `Dated ${y} in PubMed, after ${seedNumbers(seeds)}, which ${seeds.length === 1 ? "cites" : "cite"} it. This is probably a later version of the work cited: OpenAlex keeps the versions of a work, such as the updates of a Cochrane review, as one record.`,
   };
 }
+
+/**
+ * The reference OpenAlex asks its users to cite (help.openalex.org/how-to/
+ * citing-openalex, read 2026-12-14). Its data is CC0, so this is a courtesy
+ * and not a condition; it is shown beside the methods paragraph, where a
+ * reviewer is already copying text for a write-up.
+ */
+export const OPENALEX_REFERENCE = "Priem, J., Piwowar, H., & Orr, R. (2022). OpenAlex: A fully-open index of scholarly works, authors, venues, institutions, and concepts. ArXiv. https://arxiv.org/abs/2205.01833";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 // Not toLocaleString: the two repos run in different engines, and the fixture needs one answer

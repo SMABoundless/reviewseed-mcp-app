@@ -227,6 +227,7 @@ function SnowballNotice({ c, report, onBack }: { c: Theme; report: SnowballRepor
         <button type="button" onClick={() => copy(report.methods)} style={{ ...tbBtn(c), padding: "3px 10px", fontSize: 11.5 }}>
           {copyState === "copied" ? "✓ Copied" : copyState === "failed" ? "Couldn't copy — select the text" : "Copy paragraph"}
         </button>
+        <p style={{ ...small, margin: "8px 0 0", lineHeight: 1.5 }}>To cite OpenAlex: {report.reference}</p>
       </details>
     </div>
   );
