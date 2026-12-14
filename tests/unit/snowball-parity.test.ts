@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { bySeeds, laterVersion, linksInWords, rankCandidates, seedNumbers, snowballMethods, snowballSummary } from "../../server/snowball.js";
+import { bySeeds, laterVersion, linksInWords, OPENALEX_REFERENCE, rankCandidates, seedNumbers, snowballMethods, snowballSummary } from "../../server/snowball.js";
 
 const FIXTURE = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "fixtures", "snowball-parity.json");
 const fx = JSON.parse(fs.readFileSync(FIXTURE, "utf-8"));
@@ -28,6 +28,8 @@ for (const c of fx.seedNumbers) {
 for (const c of fx.words) {
   test(`snowball parity: links in words: ${c.name}`, () => assert.equal(linksInWords(c.links), c.expected));
 }
+
+test("snowball parity: the reference OpenAlex asks to be cited", () => assert.equal(OPENALEX_REFERENCE, fx.reference));
 
 for (const c of fx.later) {
   test(`snowball parity: later version: ${c.name}`, () => assert.deepEqual(laterVersion(c.links, c.year, c.seedYears), c.expected));

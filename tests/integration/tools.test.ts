@@ -1188,6 +1188,7 @@ test("snowball ranks candidates by the seeds they link to and returns them as Pu
   assert.equal(r.snowball.links["302"].text, "cites seed 2");
   assert.deepEqual(r.snowball.bySeeds, [{ seeds: 2, records: 2 }, { seeds: 1, records: 1 }]);
   assert.match(r.snowball.summary, /^Snowballing from 2 seeds found 3 records in PubMed\.$/);
+  assert.match(r.snowball.reference, /^Priem, J\., Piwowar, H\., & Orr, R\. \(2022\)\. OpenAlex: .*arxiv\.org\/abs\/2205\.01833$/);
 });
 
 test("snowball leaves the seeds out of the candidates, counts works with no PubMed record, and says when a seed was cut", async () => {

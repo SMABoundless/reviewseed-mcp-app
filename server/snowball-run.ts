@@ -4,7 +4,7 @@
 import { openalexSnowballLinks, type SnowballSeed } from "./openalex.js";
 import { pubmedFetchByIds } from "./pubmed.js";
 import {
-  bySeeds, laterVersion, linksInWords, rankCandidates, snowballMethods, snowballSummary,
+  bySeeds, laterVersion, linksInWords, OPENALEX_REFERENCE, rankCandidates, snowballMethods, snowballSummary,
   type CitingOrder, type Direction, type SnowballFacts,
 } from "./snowball.js";
 import type { Article } from "./types.js";
@@ -55,6 +55,8 @@ export interface SnowballReport {
   summary: string;
   /** A paragraph for a review's methods section */
   methods: string;
+  /** The reference OpenAlex asks to be cited when its data is used */
+  reference: string;
 }
 
 const num = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
@@ -137,6 +139,7 @@ export async function runSnowball(given: string[], o: SnowballOptions, today: st
       notes,
       summary: snowballSummary(facts),
       methods: snowballMethods(facts),
+      reference: OPENALEX_REFERENCE,
     },
   };
 }
