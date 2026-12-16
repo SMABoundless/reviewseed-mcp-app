@@ -3,7 +3,7 @@ import {
   registerAppTool,
   RESOURCE_MIME_TYPE,
 } from "@modelcontextprotocol/ext-apps/server";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
@@ -124,10 +124,10 @@ export function createServer(): McpServer {
         "the MeSH or ERIC Thesaurus vocabulary (synonyms, scope notes, broader/narrower hierarchy), harvest MeSH " +
         "headings/keywords/descriptors from articles, or build a Boolean or framework-structured (PICO, PECO, " +
         "SPIDER, PCC, and 6 others) search string.",
-      inputSchema: {
+      inputSchema: z.object({
         source: sourceEnum.optional().describe("Pre-select a source (defaults to PubMed) instead of opening blank"),
         query: z.string().optional().describe("Pre-fill and immediately run this search — opens straight to results instead of a blank panel"),
-      },
+      }),
       annotations: READS_LOCAL,
       _meta: { ui: { resourceUri: RESOURCE_URI } },
     },
@@ -164,7 +164,7 @@ export function createServer(): McpServer {
     {
       title: "Search ReviewSeed",
       description: "Search PubMed, ClinicalTrials.gov, or ERIC and return record metadata including MeSH headings/ERIC descriptors and keywords. Renders as an interactive result picker when the UI is available.",
-      inputSchema: {
+      inputSchema: z.object({
         source: sourceEnum.describe("Which database to search"),
         query: z.string().describe(
           "Search query, in the syntax of the chosen source. Trailing-* truncation (e.g. \"teen*\") is verified to " +
@@ -182,7 +182,7 @@ export function createServer(): McpServer {
           "cross-reference the full descriptor list by hand to see why it matched.",
         ),
         detail: detailSchema,
-      },
+      }),
       annotations: READS_REMOTE,
       _meta: { ui: { resourceUri: RESOURCE_URI } },
     },
@@ -204,11 +204,11 @@ export function createServer(): McpServer {
     {
       title: "Look up ReviewSeed citations",
       description: "Look up records by pasted text containing PMIDs/DOIs (PubMed), EJ/ED accession numbers (ERIC), or NCT ids (ClinicalTrials.gov); title text is a best-effort fallback for all three. When part of the list produced no record, the result carries `unmatched` — each entry is either `not-found` (an identifier the source has no record for) or `unrecognised` (no identifier this source accepts, and no title match) — plus `unmatchedSummary`. Pass those on: a reference list that silently comes back short is the failure this guards against. Renders as an interactive result picker when the UI is available.",
-      inputSchema: {
+      inputSchema: z.object({
         source: sourceEnum,
         text: z.string().describe("Pasted reference list"),
         detail: detailSchema,
-      },
+      }),
       annotations: READS_REMOTE,
       _meta: { ui: { resourceUri: RESOURCE_URI } },
     },
@@ -241,7 +241,7 @@ export function createServer(): McpServer {
         "candidates PubMed returned no record for. Citation links come from OpenAlex, which is a day or so behind PubMed; only works with a " +
         "PubMed record are taken, so books, theses, preprints and journals PubMed does not index are left out. " +
         "PubMed only: ERIC and ClinicalTrials.gov records cannot be snowballed. Renders as an interactive result picker when the UI is available.",
-      inputSchema: {
+      inputSchema: z.object({
         pmids: z.array(z.string()).min(1).max(SNOWBALL_MAX_SEEDS).describe(`The seed records, as PMIDs (up to ${SNOWBALL_MAX_SEEDS})`),
         direction: z.enum(["both", "backward", "forward"]).default("both").describe("backward: what the seeds cite. forward: what cites the seeds."),
         citationsPerSeed: z.number().int().min(1).max(SNOWBALL_MAX_CITATIONS).default(SNOWBALL_DEFAULT_CITATIONS).describe(`The most citing records to read for one seed (default ${SNOWBALL_DEFAULT_CITATIONS}, the most allowed). A heavily cited seed has thousands; the rest are left out and the result says so. Each 200 read is one OpenAlex request.`),
@@ -249,7 +249,7 @@ export function createServer(): McpServer {
         minSeeds: z.number().int().min(1).max(SNOWBALL_MAX_SEEDS).default(1).describe("Keep only records linked to at least this many seeds. 2 or more cuts the list to records several seeds agree on."),
         limit: z.number().int().min(1).max(SNOWBALL_MAX_SHOWN).default(20).describe("How many of the best-ranked records to return"),
         detail: detailSchema,
-      },
+      }),
       annotations: READS_REMOTE,
       _meta: { ui: { resourceUri: RESOURCE_URI } },
     },
@@ -269,7 +269,7 @@ export function createServer(): McpServer {
       title: "Advanced search ReviewSeed",
       description: "List the field-specific search options for a source, or assemble+run a field-specific query built from multiple rows " +
         "combined with AND/OR/NOT (mirrors each database's own advanced-search builder). Renders as an interactive result picker when the UI is available.",
-      inputSchema: {
+      inputSchema: z.object({
         source: sourceEnum,
         rows: z.array(z.object({
           field: z.string().describe("Field tag — call with an empty rows array first to see valid tags for this source"),
@@ -282,7 +282,7 @@ export function createServer(): McpServer {
         run: z.boolean().default(true).describe("Also execute the assembled query against the source"),
         page: z.number().int().min(1).max(5).default(1),
         detail: detailSchema,
-      },
+      }),
       annotations: READS_REMOTE,
       _meta: { ui: { resourceUri: RESOURCE_URI } },
     },
@@ -307,16 +307,19 @@ export function createServer(): McpServer {
   );
 
   // ── Vocabulary explorer ────────────────────────────────────────────────────
-  server.tool(
+  server.registerTool(
     "reviewseed_vocab_search",
-    "Search the MeSH or ERIC Thesaurus controlled vocabulary by heading OR synonym (e.g. \"heart attack\" finds " +
-    "Myocardial Infarction). Rows include `via` — the synonym/entry-term that matched, i.e. the print-thesaurus " +
-    "cross-reference — when the match wasn't on the canonical label itself.",
     {
-      vocab: z.enum(["mesh", "eric"]),
-      query: z.string(),
+      description:
+        "Search the MeSH or ERIC Thesaurus controlled vocabulary by heading OR synonym (e.g. \"heart attack\" finds " +
+        "Myocardial Infarction). Rows include `via` — the synonym/entry-term that matched, i.e. the print-thesaurus " +
+        "cross-reference — when the match wasn't on the canonical label itself.",
+      inputSchema: z.object({
+        vocab: z.enum(["mesh", "eric"]),
+        query: z.string(),
+      }),
+      annotations: READS_REMOTE,
     },
-    READS_REMOTE,
     async ({ vocab, query }) => {
       try {
         if (vocab === "mesh") {
@@ -335,17 +338,20 @@ export function createServer(): McpServer {
     },
   );
 
-  server.tool(
+  server.registerTool(
     "reviewseed_vocab_details",
-    "Get the scope note (MeSH only), entry terms / Use-For synonyms, and broader/narrower headings for a MeSH or " +
-    "ERIC Thesaurus term. Broader/narrower terms can be passed back into reviewseed_vocab_search to walk the hierarchy. " +
-    "An empty `scopeNote` always comes with a `scopeNoteStatus` saying why — never read it as \"this heading has no definition\".",
     {
-      vocab: z.enum(["mesh", "eric"]),
-      label: z.string().describe("The canonical heading/descriptor label (not a synonym)"),
-      id: z.string().optional().describe("MeSH descriptor id, if known from a prior vocab_search result. Optional: without it the id is looked up from the label (one extra request)."),
+      description:
+        "Get the scope note (MeSH only), entry terms / Use-For synonyms, and broader/narrower headings for a MeSH or " +
+        "ERIC Thesaurus term. Broader/narrower terms can be passed back into reviewseed_vocab_search to walk the hierarchy. " +
+        "An empty `scopeNote` always comes with a `scopeNoteStatus` saying why — never read it as \"this heading has no definition\".",
+      inputSchema: z.object({
+        vocab: z.enum(["mesh", "eric"]),
+        label: z.string().describe("The canonical heading/descriptor label (not a synonym)"),
+        id: z.string().optional().describe("MeSH descriptor id, if known from a prior vocab_search result. Optional: without it the id is looked up from the label (one extra request)."),
+      }),
+      annotations: READS_REMOTE,
     },
-    READS_REMOTE,
     async ({ vocab, label, id }) => {
       try {
         if (vocab === "mesh") {
@@ -373,16 +379,19 @@ export function createServer(): McpServer {
   );
 
   // ── Author lookup ──────────────────────────────────────────────────────────
-  server.tool(
+  server.registerTool(
     "reviewseed_author_search",
-    "Find everything a given author has published in the chosen source.",
     {
-      source: sourceEnum,
-      name: z.string(),
-      page: z.number().int().min(1).max(5).default(1),
-      detail: detailSchema,
+      description:
+        "Find everything a given author has published in the chosen source.",
+      inputSchema: z.object({
+        source: sourceEnum,
+        name: z.string(),
+        page: z.number().int().min(1).max(5).default(1),
+        detail: detailSchema,
+      }),
+      annotations: READS_REMOTE,
     },
-    READS_REMOTE,
     async ({ source, name, page, detail }) => {
       try {
         const r = source === "eric" ? await ericAuthorSearch(name, page, 10)
@@ -394,39 +403,42 @@ export function createServer(): McpServer {
   );
 
   // ── Compare query variants ─────────────────────────────────────────────────
-  server.tool(
+  server.registerTool(
     "reviewseed_compare_queries",
-    "Run 2-6 query variants against the same source in one call — for tuning a tight-vs-broad search string, or " +
-    "checking whether adding a term meaningfully changes a result set. Returns each variant's real total count " +
-    "(from the source's own count, not sampled) plus which ids in a top-ranked sample are unique to that variant. " +
-    "The uniqueness comparison is a SAMPLE of top matches, not a full-corpus diff — two variants with identical " +
-    "totals can still sample as 100% unique to each other if they're retrieving different (equally-sized) result " +
-    "sets. ClinicalTrials.gov always samples exactly 10 per variant (its API's fixed page size); PubMed/ERIC honor " +
-    "sampleSize up to 50.",
     {
-      source: sourceEnum,
-      queries: z.array(z.object({
-        label: z.string().describe('Short name for this variant, e.g. "tight" or "broad"'),
-        query: z.string(),
-      })).max(6).default([])
-        .describe("Hand-written variants. Omit and pass `autoFrom` to have the tuning ladder generated instead."),
-      autoFrom: z.object({
-        pool: poolSchema,
-        kwFields: kwFieldsSchema,
-        booleanOpts: z.object({
-          kwOp: z.enum(["OR", "AND"]).default("OR"),
-          vocabOp: z.enum(["OR", "AND"]).default("OR"),
-          joinOp: z.enum(["AND", "OR"]).default("OR"),
-        }).prefault({}),
-        framework: frameworkSpecSchema.optional().describe(FRAMEWORK_HINT),
-      }).optional()
-        .describe("Generate the standard tuning ladder from a term pool: as-built, headings-only, free-text-only, " +
-                  "broadened to all fields, narrowed to titles, and keywords AND'd. Rungs that cannot differ from " +
-                  "the baseline are reported under `skipped` with a reason rather than dropped. With `framework`, " +
-                  "each rung keeps the concept structure; a rung that empties a concept says so in its `rationale`."),
-      sampleSize: z.number().int().min(5).max(50).default(20).describe("Top-ranked ids per variant to sample for uniqueness (ignored for trials, fixed at 10)"),
+      description:
+        "Run 2-6 query variants against the same source in one call — for tuning a tight-vs-broad search string, or " +
+        "checking whether adding a term meaningfully changes a result set. Returns each variant's real total count " +
+        "(from the source's own count, not sampled) plus which ids in a top-ranked sample are unique to that variant. " +
+        "The uniqueness comparison is a SAMPLE of top matches, not a full-corpus diff — two variants with identical " +
+        "totals can still sample as 100% unique to each other if they're retrieving different (equally-sized) result " +
+        "sets. ClinicalTrials.gov always samples exactly 10 per variant (its API's fixed page size); PubMed/ERIC honor " +
+        "sampleSize up to 50.",
+      inputSchema: z.object({
+        source: sourceEnum,
+        queries: z.array(z.object({
+          label: z.string().describe('Short name for this variant, e.g. "tight" or "broad"'),
+          query: z.string(),
+        })).max(6).default([])
+          .describe("Hand-written variants. Omit and pass `autoFrom` to have the tuning ladder generated instead."),
+        autoFrom: z.object({
+          pool: poolSchema,
+          kwFields: kwFieldsSchema,
+          booleanOpts: z.object({
+            kwOp: z.enum(["OR", "AND"]).default("OR"),
+            vocabOp: z.enum(["OR", "AND"]).default("OR"),
+            joinOp: z.enum(["AND", "OR"]).default("OR"),
+          }).prefault({}),
+          framework: frameworkSpecSchema.optional().describe(FRAMEWORK_HINT),
+        }).optional()
+          .describe("Generate the standard tuning ladder from a term pool: as-built, headings-only, free-text-only, " +
+                    "broadened to all fields, narrowed to titles, and keywords AND'd. Rungs that cannot differ from " +
+                    "the baseline are reported under `skipped` with a reason rather than dropped. With `framework`, " +
+                    "each rung keeps the concept structure; a rung that empties a concept says so in its `rationale`."),
+        sampleSize: z.number().int().min(5).max(50).default(20).describe("Top-ranked ids per variant to sample for uniqueness (ignored for trials, fixed at 10)"),
+      }),
+      annotations: READS_REMOTE,
     },
-    READS_REMOTE,
     async ({ source, queries, autoFrom, sampleSize }) => {
       let skipped: Array<{ key: string; label: string; reason: string }> = [];
       // Framework rungs that lost a whole concept: the caution travels with the count.
@@ -479,34 +491,37 @@ export function createServer(): McpServer {
   );
 
   // ── Query assembly — the one tool useful even with the UI never opened ────
-  server.tool(
+  server.registerTool(
     "reviewseed_assemble_query",
-    "Assemble a Boolean or framework-structured (PICO, PECO, SPIDER, PCC, ...) search string from a curated term " +
-    "pool, in the target source's own syntax (PubMed bracket tags, ERIC field prefixes, or ClinicalTrials.gov " +
-    "AREA[...] operators). Boolean mode treats the whole pool as ONE concept: keywords, headings and " +
-    "snippets are OR'd together by default, because a record matching either the free text or the heading belongs " +
-    "in the set. For a question with several concepts (population, intervention, ...) use mode \"framework\", " +
-    "which ORs within each bucket and ANDs the buckets. Call with mode \"framework\" and no `framework.key` to list the ten available frameworks. " +
-    "Callable directly without ever opening the UI.",
     {
-      source: sourceEnum,
-      pool: poolSchema,
-      kwFields: kwFieldsSchema.describe(
-        `Per-keyword field tag; defaults to tiab. Same 4 tags for every source — ${KW_FIELD_TAGS} — ` +
-        "each source re-translates them into its own native syntax (PubMed bracket tags, ERIC field prefixes, or ClinicalTrials.gov AREA[...] operators). Not ERIC's or Trials' own field names.",
-      ),
-      mode: z.enum(["boolean", "framework"]).default("boolean"),
-      booleanOpts: z.object({
-        kwOp: z.enum(["OR", "AND"]).default("OR"),
-        vocabOp: z.enum(["OR", "AND"]).default("OR"),
-        joinOp: z.enum(["AND", "OR"]).default("OR"),
-      }).prefault({}),
-      framework: z.object({
-        key: z.string().describe("One of the FRAMEWORKS keys, e.g. PICO, PECO, SPIDER, PCC, Custom"),
-        buckets: z.record(z.string(), z.array(z.string())).describe("Bucket key -> term labels placed in that bucket"),
-      }).optional(),
+      description:
+        "Assemble a Boolean or framework-structured (PICO, PECO, SPIDER, PCC, ...) search string from a curated term " +
+        "pool, in the target source's own syntax (PubMed bracket tags, ERIC field prefixes, or ClinicalTrials.gov " +
+        "AREA[...] operators). Boolean mode treats the whole pool as ONE concept: keywords, headings and " +
+        "snippets are OR'd together by default, because a record matching either the free text or the heading belongs " +
+        "in the set. For a question with several concepts (population, intervention, ...) use mode \"framework\", " +
+        "which ORs within each bucket and ANDs the buckets. Call with mode \"framework\" and no `framework.key` to list the ten available frameworks. " +
+        "Callable directly without ever opening the UI.",
+      inputSchema: z.object({
+        source: sourceEnum,
+        pool: poolSchema,
+        kwFields: kwFieldsSchema.describe(
+          `Per-keyword field tag; defaults to tiab. Same 4 tags for every source — ${KW_FIELD_TAGS} — ` +
+          "each source re-translates them into its own native syntax (PubMed bracket tags, ERIC field prefixes, or ClinicalTrials.gov AREA[...] operators). Not ERIC's or Trials' own field names.",
+        ),
+        mode: z.enum(["boolean", "framework"]).default("boolean"),
+        booleanOpts: z.object({
+          kwOp: z.enum(["OR", "AND"]).default("OR"),
+          vocabOp: z.enum(["OR", "AND"]).default("OR"),
+          joinOp: z.enum(["AND", "OR"]).default("OR"),
+        }).prefault({}),
+        framework: z.object({
+          key: z.string().describe("One of the FRAMEWORKS keys, e.g. PICO, PECO, SPIDER, PCC, Custom"),
+          buckets: z.record(z.string(), z.array(z.string())).describe("Bucket key -> term labels placed in that bucket"),
+        }).optional(),
+      }),
+      annotations: READS_LOCAL,
     },
-    READS_LOCAL,
     async ({ source, pool, kwFields, mode, booleanOpts, framework }) => {
       try {
         if (mode === "framework" && !framework?.key) {
@@ -523,24 +538,27 @@ export function createServer(): McpServer {
   );
 
   // ── MeSH ↔ ERIC crosswalk ──────────────────────────────────────────────────
-  server.tool(
+  server.registerTool(
     "reviewseed_crosswalk",
-    "Suggest ERIC Thesaurus descriptors that might correspond to MeSH headings, for a question that spans health and " +
-    "education. Offline, from the shipped ERIC Thesaurus snapshot. CRITICAL: no official MeSH–ERIC mapping exists, so " +
-    "these are CANDIDATES with evidence, not a mapping — report them as such and never substitute one for the other " +
-    "without the user confirming. Confidence is tiered and the tiers matter: `strong` means both vocabularies use the " +
-    "same label; `likely` and `possible` rest on synonyms or on the head noun of an inverted MeSH heading. A synonym " +
-    "match is the least trustworthy, because ERIC sometimes folds a term into a broader descriptor — MeSH " +
-    "`Mindfulness` matches ERIC `Metacognition` that way, and `Asthma` matches `Diseases`, both of which would be " +
-    "poor searches. Finding nothing is a real answer: the vocabularies cover different literatures.",
     {
-      headings: z.array(z.object({
-        label: z.string().describe("The MeSH heading"),
-        entryTerms: z.array(z.string()).default([])
-          .describe("Its NLM entry terms, if known — they widen the search for a counterpart"),
-      })).min(1).max(30),
+      description:
+        "Suggest ERIC Thesaurus descriptors that might correspond to MeSH headings, for a question that spans health and " +
+        "education. Offline, from the shipped ERIC Thesaurus snapshot. CRITICAL: no official MeSH–ERIC mapping exists, so " +
+        "these are CANDIDATES with evidence, not a mapping — report them as such and never substitute one for the other " +
+        "without the user confirming. Confidence is tiered and the tiers matter: `strong` means both vocabularies use the " +
+        "same label; `likely` and `possible` rest on synonyms or on the head noun of an inverted MeSH heading. A synonym " +
+        "match is the least trustworthy, because ERIC sometimes folds a term into a broader descriptor — MeSH " +
+        "`Mindfulness` matches ERIC `Metacognition` that way, and `Asthma` matches `Diseases`, both of which would be " +
+        "poor searches. Finding nothing is a real answer: the vocabularies cover different literatures.",
+      inputSchema: z.object({
+        headings: z.array(z.object({
+          label: z.string().describe("The MeSH heading"),
+          entryTerms: z.array(z.string()).default([])
+            .describe("Its NLM entry terms, if known — they widen the search for a counterpart"),
+        })).min(1).max(30),
+      }),
+      annotations: READS_LOCAL,
     },
-    READS_LOCAL,
     async ({ headings }) => {
       try {
         const thesaurus = await ericThesaurusAll();
@@ -554,24 +572,27 @@ export function createServer(): McpServer {
   );
 
   // ── Terminology drift ──────────────────────────────────────────────────────
-  server.tool(
+  server.registerTool(
     "reviewseed_terminology_drift",
-    "Check whether MeSH headings can actually reach the years a search claims to cover. A heading only retrieves " +
-    "records indexed AFTER NLM created it: search Mindfulness[MeSH] and nothing before 2014 comes back, because " +
-    "indexers had no such heading — a silent hole in any review claiming complete coverage. For each heading this " +
-    "reports the introduction year, NLM's own history note, and the earlier heading NLM says to use instead where one " +
-    "exists. Pass `coverageFrom` (the first year your search covers); omit it and the search is treated as reaching " +
-    "back indefinitely, which makes gaps MORE relevant, not less. A gap is a gap in the INDEXING, not in the " +
-    "literature — free-text terms close it. Headings from 1966 or earlier are exempt: that's when MEDLINE began.",
     {
-      headings: z.array(z.object({
-        label: z.string(),
-        id: z.string().optional().describe("MeSH descriptor id if known, e.g. D064866 — saves a lookup"),
-      })).min(1).max(25),
-      coverageFrom: z.number().int().min(1800).max(2200).nullable().default(null)
-        .describe("First year the search covers; null means no date limit"),
+      description:
+        "Check whether MeSH headings can actually reach the years a search claims to cover. A heading only retrieves " +
+        "records indexed AFTER NLM created it: search Mindfulness[MeSH] and nothing before 2014 comes back, because " +
+        "indexers had no such heading — a silent hole in any review claiming complete coverage. For each heading this " +
+        "reports the introduction year, NLM's own history note, and the earlier heading NLM says to use instead where one " +
+        "exists. Pass `coverageFrom` (the first year your search covers); omit it and the search is treated as reaching " +
+        "back indefinitely, which makes gaps MORE relevant, not less. A gap is a gap in the INDEXING, not in the " +
+        "literature — free-text terms close it. Headings from 1966 or earlier are exempt: that's when MEDLINE began.",
+      inputSchema: z.object({
+        headings: z.array(z.object({
+          label: z.string(),
+          id: z.string().optional().describe("MeSH descriptor id if known, e.g. D064866 — saves a lookup"),
+        })).min(1).max(25),
+        coverageFrom: z.number().int().min(1800).max(2200).nullable().default(null)
+          .describe("First year the search covers; null means no date limit"),
+      }),
+      annotations: READS_REMOTE,
     },
-    READS_REMOTE,
     async ({ headings, coverageFrom }) => {
       try {
         const inputs = [];
@@ -593,25 +614,28 @@ export function createServer(): McpServer {
   );
 
   // ── Screening handoff ──────────────────────────────────────────────────────
-  server.tool(
+  server.registerTool(
     "reviewseed_export_records",
-    "Turn records into a file a screening tool will accept: RIS (Covidence, Rayyan, Zotero, EndNote), BibTeX, or " +
-    "CSV. Deduplicates within the set by DOI then accession, and reports which ids it dropped so the count can be " +
-    "audited. Also returns PRISMA flow starting numbers when you pass `searchLog` — records identified per database, " +
-    "exported, duplicates removed — together with the numbers ReviewSeed CANNOT know (screened, excluded, included, " +
-    "hand-searched), which must not be presented as a complete flow diagram. Note the format details are load-bearing: " +
-    "RIS uses CRLF and two spaces before each tag's dash, because importers reject anything else. Return the `content` " +
-    "verbatim for the user to save; don't reformat it.",
     {
-      format: z.enum(["ris", "bibtex", "csv"]).default("ris"),
-      records: z.array(z.record(z.string(), z.unknown())).min(1)
-        .describe("Article objects as returned by reviewseed_search / _lookup"),
-      source: sourceEnum.optional().describe("Fallback database for records that don't carry `src`"),
-      searchLog: z.array(z.object({ at: z.string(), source: z.string(), query: z.string(), total: z.number() }))
-        .default([]).describe("The protocol's search log, to compute PRISMA identified counts"),
-      dedupe: z.boolean().default(true),
+      description:
+        "Turn records into a file a screening tool will accept: RIS (Covidence, Rayyan, Zotero, EndNote), BibTeX, or " +
+        "CSV. Deduplicates within the set by DOI then accession, and reports which ids it dropped so the count can be " +
+        "audited. Also returns PRISMA flow starting numbers when you pass `searchLog` — records identified per database, " +
+        "exported, duplicates removed — together with the numbers ReviewSeed CANNOT know (screened, excluded, included, " +
+        "hand-searched), which must not be presented as a complete flow diagram. Note the format details are load-bearing: " +
+        "RIS uses CRLF and two spaces before each tag's dash, because importers reject anything else. Return the `content` " +
+        "verbatim for the user to save; don't reformat it.",
+      inputSchema: z.object({
+        format: z.enum(["ris", "bibtex", "csv"]).default("ris"),
+        records: z.array(z.record(z.string(), z.unknown())).min(1)
+          .describe("Article objects as returned by reviewseed_search / _lookup"),
+        source: sourceEnum.optional().describe("Fallback database for records that don't carry `src`"),
+        searchLog: z.array(z.object({ at: z.string(), source: z.string(), query: z.string(), total: z.number() }))
+          .default([]).describe("The protocol's search log, to compute PRISMA identified counts"),
+        dedupe: z.boolean().default(true),
+      }),
+      annotations: READS_LOCAL,
     },
-    READS_LOCAL,
     async ({ format, records, source, searchLog, dedupe }) => {
       try {
         // The same builder the panel's export bar uses, so the two cannot drift
@@ -625,46 +649,49 @@ export function createServer(): McpServer {
   // The seam the other report tools read: receipt takes the protocol this
   // returns. Query string comes from the same builders as assemble_query, so
   // the two tools can't disagree about what was searched.
-  server.tool(
+  server.registerTool(
     "reviewseed_protocol",
-    "Build the search protocol for a strategy — the citable, PRISMA-S-shaped record of database and platform, query " +
-    "as sent, every pooled term with how it got there, limits, vocabulary editions and the searches run — plus a term " +
-    "yield report: which terms the seed records actually support, which rest on a single record, and the keyword vs " +
-    "controlled-vocabulary balance. Pass the result's `protocol` to reviewseed_receipt to fingerprint the strategy. " +
-    "Provenance is the point: record in `termSources` the ids of the records each term was harvested from (e.g. the " +
-    "PMIDs whose MeSH headings you pooled) and its origin. NEVER invent provenance — a term with no recorded source " +
-    "is honestly reported as uncorroborated, which is a finding, not an error. Likewise only put searches you " +
-    "actually ran, with their real totals, in `searchLog`.",
     {
-      source: sourceEnum,
-      pool: poolSchema,
-      kwFields: kwFieldsSchema.describe(`Per-keyword field tag; defaults to tiab. ${KW_FIELD_TAGS}`),
-      mode: z.enum(["boolean", "framework"]).default("boolean"),
-      booleanOpts: z.object({
-        kwOp: z.enum(["OR", "AND"]).default("OR"),
-        vocabOp: z.enum(["OR", "AND"]).default("OR"),
-        joinOp: z.enum(["AND", "OR"]).default("OR"),
-      }).prefault({}),
-      framework: z.object({
-        key: z.string().describe("One of the FRAMEWORKS keys, e.g. PICO, PECO, SPIDER, PCC, Custom"),
-        buckets: z.record(z.string(), z.array(z.string())).describe("Bucket key -> term labels placed in that bucket"),
-      }).optional(),
-      selected: z.record(z.string(), z.array(z.string())).optional()
-        .describe("Pool key -> the terms actually used in the query. Omit to mean everything pooled is used"),
-      filters: z.array(z.string()).default([])
-        .describe("Human-readable limits applied, e.g. \"Publication date: 2015-2025\" — PRISMA-S asks you to cite them"),
-      searchLog: z.array(z.object({ at: z.string(), source: sourceEnum, query: z.string(), total: z.number() }))
-        .default([]).describe("Searches actually run, with ISO timestamps and the totals they returned"),
-      termSources: z.record(z.string(), z.record(z.string(), z.object({
-        ids: z.array(z.string()).default([]),
-        from: z.enum(["seed", "vocab", "synonym", "advanced", "facet", "hedge", "manual"]),
-      }))).default({}).describe(
-        "Pool key -> term -> { ids, from }. `ids` are the record ids (PMID / ERIC accession / NCT id) the term came " +
-        "from; `from` is how it entered the pool: seed (harvested from a record), vocab (vocabulary explorer), synonym " +
-        "(entry term / Use-For), advanced, hedge (published filter), manual (typed by the searcher).",
-      ),
+      description:
+        "Build the search protocol for a strategy — the citable, PRISMA-S-shaped record of database and platform, query " +
+        "as sent, every pooled term with how it got there, limits, vocabulary editions and the searches run — plus a term " +
+        "yield report: which terms the seed records actually support, which rest on a single record, and the keyword vs " +
+        "controlled-vocabulary balance. Pass the result's `protocol` to reviewseed_receipt to fingerprint the strategy. " +
+        "Provenance is the point: record in `termSources` the ids of the records each term was harvested from (e.g. the " +
+        "PMIDs whose MeSH headings you pooled) and its origin. NEVER invent provenance — a term with no recorded source " +
+        "is honestly reported as uncorroborated, which is a finding, not an error. Likewise only put searches you " +
+        "actually ran, with their real totals, in `searchLog`.",
+      inputSchema: z.object({
+        source: sourceEnum,
+        pool: poolSchema,
+        kwFields: kwFieldsSchema.describe(`Per-keyword field tag; defaults to tiab. ${KW_FIELD_TAGS}`),
+        mode: z.enum(["boolean", "framework"]).default("boolean"),
+        booleanOpts: z.object({
+          kwOp: z.enum(["OR", "AND"]).default("OR"),
+          vocabOp: z.enum(["OR", "AND"]).default("OR"),
+          joinOp: z.enum(["AND", "OR"]).default("OR"),
+        }).prefault({}),
+        framework: z.object({
+          key: z.string().describe("One of the FRAMEWORKS keys, e.g. PICO, PECO, SPIDER, PCC, Custom"),
+          buckets: z.record(z.string(), z.array(z.string())).describe("Bucket key -> term labels placed in that bucket"),
+        }).optional(),
+        selected: z.record(z.string(), z.array(z.string())).optional()
+          .describe("Pool key -> the terms actually used in the query. Omit to mean everything pooled is used"),
+        filters: z.array(z.string()).default([])
+          .describe("Human-readable limits applied, e.g. \"Publication date: 2015-2025\" — PRISMA-S asks you to cite them"),
+        searchLog: z.array(z.object({ at: z.string(), source: sourceEnum, query: z.string(), total: z.number() }))
+          .default([]).describe("Searches actually run, with ISO timestamps and the totals they returned"),
+        termSources: z.record(z.string(), z.record(z.string(), z.object({
+          ids: z.array(z.string()).default([]),
+          from: z.enum(["seed", "vocab", "synonym", "advanced", "facet", "hedge", "manual"]),
+        }))).default({}).describe(
+          "Pool key -> term -> { ids, from }. `ids` are the record ids (PMID / ERIC accession / NCT id) the term came " +
+          "from; `from` is how it entered the pool: seed (harvested from a record), vocab (vocabulary explorer), synonym " +
+          "(entry term / Use-For), advanced, hedge (published filter), manual (typed by the searcher).",
+        ),
+      }),
+      annotations: READS_LOCAL,
     },
-    READS_LOCAL,
     async ({ source, pool, kwFields, mode, booleanOpts, framework, selected, filters, searchLog, termSources }) => {
       try {
         if (mode === "framework" && !framework?.key) {
@@ -688,29 +715,32 @@ export function createServer(): McpServer {
   );
 
   // ── Reproducibility receipt / re-run diff ──────────────────────────────────
-  server.tool(
+  server.registerTool(
     "reviewseed_receipt",
-    "Make a reproducibility receipt for a search strategy, or diff a saved receipt against a fresh one to see what " +
-    "changed in the literature since. A receipt fingerprints the REPRODUCIBLE parts — database, query as sent, limits, " +
-    "vocabulary editions — and records the total and a sample of ids at that moment; that fingerprint is what a review " +
-    "update cites. The fingerprint is a change DETECTOR, not a signature: it proves two runs describe the same search, " +
-    "not that nobody edited the receipt. When diffing, respect `comparable`: if it is false the strategy itself " +
-    "changed, and the count difference says nothing about the literature — never report it as 'N new records since'. " +
-    "Id movement is reported only within the sampled sets, which are not the full result set.",
     {
-      protocol: z.record(z.string(), z.unknown()).optional()
-        .describe("A reviewseed.search-protocol/1 object to build a receipt from"),
-      run: z.object({
-        searchedAt: z.string().nullable().optional(),
-        total: z.number().nullable().optional(),
-        sampledIds: z.array(z.string()).optional(),
-      }).optional().describe("Observed results to stamp onto the receipt; defaults to the protocol's own search log"),
-      diff: z.object({
-        before: z.record(z.string(), z.unknown()),
-        after: z.record(z.string(), z.unknown()),
-      }).optional().describe("Two reviewseed.receipt/1 objects to compare"),
+      description:
+        "Make a reproducibility receipt for a search strategy, or diff a saved receipt against a fresh one to see what " +
+        "changed in the literature since. A receipt fingerprints the REPRODUCIBLE parts — database, query as sent, limits, " +
+        "vocabulary editions — and records the total and a sample of ids at that moment; that fingerprint is what a review " +
+        "update cites. The fingerprint is a change DETECTOR, not a signature: it proves two runs describe the same search, " +
+        "not that nobody edited the receipt. When diffing, respect `comparable`: if it is false the strategy itself " +
+        "changed, and the count difference says nothing about the literature — never report it as 'N new records since'. " +
+        "Id movement is reported only within the sampled sets, which are not the full result set.",
+      inputSchema: z.object({
+        protocol: z.record(z.string(), z.unknown()).optional()
+          .describe("A reviewseed.search-protocol/1 object to build a receipt from"),
+        run: z.object({
+          searchedAt: z.string().nullable().optional(),
+          total: z.number().nullable().optional(),
+          sampledIds: z.array(z.string()).optional(),
+        }).optional().describe("Observed results to stamp onto the receipt; defaults to the protocol's own search log"),
+        diff: z.object({
+          before: z.record(z.string(), z.unknown()),
+          after: z.record(z.string(), z.unknown()),
+        }).optional().describe("Two reviewseed.receipt/1 objects to compare"),
+      }),
+      annotations: READS_LOCAL,
     },
-    READS_LOCAL,
     async ({ protocol, run, diff }) => {
       try {
         if (diff) return textResult(diffReceipts(diff.before as never, diff.after as never));
@@ -721,25 +751,28 @@ export function createServer(): McpServer {
   );
 
   // ── Methodological filters (hedges) ────────────────────────────────────────
-  server.tool(
+  server.registerTool(
     "reviewseed_hedges",
-    "List published methodological search filters — 'hedges' — for a source, or attach one to a query. Covers the " +
-    "Cochrane randomised-trial filter in both published versions (sensitivity-maximising for a full systematic " +
-    "review; sensitivity- and precision-maximising for a smaller set), NLM's systematic-review publication type, human/animal " +
-    "scoping, ERIC peer-review and education-level limits, and ClinicalTrials.gov study type. EVERY entry carries its " +
-    "publisher, a citation, its sensitivity/precision trade-off, and a `validated` flag that is FALSE for convenience " +
-    "clusters nobody has measured — pass that flag on to the user rather than presenting all filters as equivalent. " +
-    "These strings are point-in-time transcriptions (verified dates are in `caveat`); always surface `caveat` telling the user to " +
-    "check the citation against the current published version before relying on it in a review. Pass `apply` with a " +
-    "query to get the combined string back, correctly parenthesised.",
     {
-      source: sourceEnum.optional().describe("Restrict to one source's filters; omit for the whole catalogue"),
-      apply: z.object({
-        hedgeId: z.string(),
-        query: z.string(),
-      }).optional().describe("Attach a filter to a query and return the combined string"),
+      description:
+        "List published methodological search filters — 'hedges' — for a source, or attach one to a query. Covers the " +
+        "Cochrane randomised-trial filter in both published versions (sensitivity-maximising for a full systematic " +
+        "review; sensitivity- and precision-maximising for a smaller set), NLM's systematic-review publication type, human/animal " +
+        "scoping, ERIC peer-review and education-level limits, and ClinicalTrials.gov study type. EVERY entry carries its " +
+        "publisher, a citation, its sensitivity/precision trade-off, and a `validated` flag that is FALSE for convenience " +
+        "clusters nobody has measured — pass that flag on to the user rather than presenting all filters as equivalent. " +
+        "These strings are point-in-time transcriptions (verified dates are in `caveat`); always surface `caveat` telling the user to " +
+        "check the citation against the current published version before relying on it in a review. Pass `apply` with a " +
+        "query to get the combined string back, correctly parenthesised.",
+      inputSchema: z.object({
+        source: sourceEnum.optional().describe("Restrict to one source's filters; omit for the whole catalogue"),
+        apply: z.object({
+          hedgeId: z.string(),
+          query: z.string(),
+        }).optional().describe("Attach a filter to a query and return the combined string"),
+      }),
+      annotations: READS_LOCAL,
     },
-    READS_LOCAL,
     async ({ source, apply }) => {
       try {
         if (apply) {
@@ -758,26 +791,29 @@ export function createServer(): McpServer {
   );
 
   // ── Search lint / PRESS self-audit ─────────────────────────────────────────
-  server.tool(
+  server.registerTool(
     "reviewseed_lint_query",
-    "Mechanically audit a search string before it goes to peer review, and map every finding onto the six PRESS " +
-    "domains (translation, operators, subject headings, text words, syntax, limits). Catches things that break or " +
-    "silently mis-run a search — unbalanced parentheses or quotes, a dangling operator, truncation inside a quoted " +
-    "phrase, a field tag that does nothing on the chosen source — plus judgement notes like headings-without-keywords. " +
-    "Offline and deterministic. It also returns `notChecked`: what it deliberately does NOT assess, including whether " +
-    "a heading is already covered by exploding a broader one (needs the hierarchy) and whether a limit is justified " +
-    "(needs you). Severity means something: `error` = cannot run as written, `warning` = will run but not as intended, " +
-    "`info` = a defensible choice worth stating. Report the findings AND the notChecked list; a clean lint is not a " +
-    "peer review.",
     {
-      source: sourceEnum,
-      query: z.string().describe("The assembled search string to audit"),
-      pool: poolSchema.optional().describe("Pass the term pool for the term-level checks (hyphens, short terms, field tags)"),
-      kwFields: kwFieldsSchema,
-      filterSummary: z.array(z.string()).default([])
-        .describe("Limits already applied, in prose — PRESS asks for each to be justified"),
+      description:
+        "Mechanically audit a search string before it goes to peer review, and map every finding onto the six PRESS " +
+        "domains (translation, operators, subject headings, text words, syntax, limits). Catches things that break or " +
+        "silently mis-run a search — unbalanced parentheses or quotes, a dangling operator, truncation inside a quoted " +
+        "phrase, a field tag that does nothing on the chosen source — plus judgement notes like headings-without-keywords. " +
+        "Offline and deterministic. It also returns `notChecked`: what it deliberately does NOT assess, including whether " +
+        "a heading is already covered by exploding a broader one (needs the hierarchy) and whether a limit is justified " +
+        "(needs you). Severity means something: `error` = cannot run as written, `warning` = will run but not as intended, " +
+        "`info` = a defensible choice worth stating. Report the findings AND the notChecked list; a clean lint is not a " +
+        "peer review.",
+      inputSchema: z.object({
+        source: sourceEnum,
+        query: z.string().describe("The assembled search string to audit"),
+        pool: poolSchema.optional().describe("Pass the term pool for the term-level checks (hyphens, short terms, field tags)"),
+        kwFields: kwFieldsSchema,
+        filterSummary: z.array(z.string()).default([])
+          .describe("Limits already applied, in prose — PRESS asks for each to be justified"),
+      }),
+      annotations: READS_LOCAL,
     },
-    READS_LOCAL,
     async ({ source, query, pool, kwFields, filterSummary }) => {
       try {
         return textResult(lintQuery({ source, query, pool, kwFields, filterSummary }));
@@ -786,24 +822,27 @@ export function createServer(): McpServer {
   );
 
   // ── Evidence gap map ───────────────────────────────────────────────────────
-  server.tool(
+  server.registerTool(
     "reviewseed_evidence_map",
-    "Concept × concept intersection counts — the grid a scoping or mapping review uses to find where the " +
-    "literature is THIN. For every pair of concepts it reports how many records match both, so the interesting " +
-    "cells are the zeros, not the big numbers. Only the upper triangle is queried (the intersection is " +
-    "symmetric), and counts are cached within the process, so re-running after one edit is nearly free. Costs " +
-    "one count query per unique pair: n concepts means n(n+1)/2 queries, so it caps at 8 concepts and NAMES what " +
-    "it dropped rather than truncating silently. A zero can be a real gap or a vocabulary mismatch — say which " +
-    "you checked before calling it a gap.",
     {
-      source: sourceEnum,
-      concepts: z.array(z.object({
-        label: z.string(),
-        kind: z.enum(["keyword", "vocab"]).describe("`vocab` for a MeSH heading / ERIC descriptor, `keyword` for free text"),
-      })).min(2).max(8),
-      kwFields: kwFieldsSchema,
+      description:
+        "Concept × concept intersection counts — the grid a scoping or mapping review uses to find where the " +
+        "literature is THIN. For every pair of concepts it reports how many records match both, so the interesting " +
+        "cells are the zeros, not the big numbers. Only the upper triangle is queried (the intersection is " +
+        "symmetric), and counts are cached within the process, so re-running after one edit is nearly free. Costs " +
+        "one count query per unique pair: n concepts means n(n+1)/2 queries, so it caps at 8 concepts and NAMES what " +
+        "it dropped rather than truncating silently. A zero can be a real gap or a vocabulary mismatch — say which " +
+        "you checked before calling it a gap.",
+      inputSchema: z.object({
+        source: sourceEnum,
+        concepts: z.array(z.object({
+          label: z.string(),
+          kind: z.enum(["keyword", "vocab"]).describe("`vocab` for a MeSH heading / ERIC descriptor, `keyword` for free text"),
+        })).min(2).max(8),
+        kwFields: kwFieldsSchema,
+      }),
+      annotations: READS_REMOTE,
     },
-    READS_REMOTE,
     async ({ source, concepts, kwFields }) => {
       try {
         const cells: Record<string, number | null> = {};
@@ -840,28 +879,31 @@ export function createServer(): McpServer {
   );
 
   // ── Recall validation against a known-item (seed) set ──────────────────────
-  server.tool(
+  server.registerTool(
     "reviewseed_validate_recall",
-    "Relative-recall check: does a search string actually retrieve the records it was built from? Give it the " +
-    "query and the seed record ids (PMIDs, ERIC accessions, or NCT ids) and it reports which seeds the query " +
-    "finds and which it MISSES — the standard known-item test for a systematic-review search. Optionally pass " +
-    "`pool` and `kwFields` to also get leave-one-out term criticality: each term is dropped in turn and the " +
-    "check re-run, showing which terms are load-bearing for recall and which can be pruned without losing a " +
-    "single seed. For a multi-concept query also pass `framework`, so each variant keeps its concept structure. Costs one search per variant, run sequentially against the source's rate limit, so keep the " +
-    "term list to what you actually want tested.",
     {
-      source: sourceEnum,
-      query: z.string().describe("The assembled search string to test"),
-      seedIds: z.array(z.string()).min(1).max(50)
-        .describe("Record ids the query SHOULD retrieve — PMIDs, ERIC accessions (EJ…/ED…), or NCT ids"),
-      pool: poolSchema.optional().describe("Pass the term pool to also run leave-one-out term criticality"),
-      kwFields: kwFieldsSchema,
-      framework: frameworkSpecSchema.optional()
-        .describe("For leave-one-out on a multi-concept query. " + FRAMEWORK_HINT),
-      leaveOneOut: z.boolean().default(false)
-        .describe("Run the leave-one-out pass. Requires `pool`. One extra search per pooled term."),
+      description:
+        "Relative-recall check: does a search string actually retrieve the records it was built from? Give it the " +
+        "query and the seed record ids (PMIDs, ERIC accessions, or NCT ids) and it reports which seeds the query " +
+        "finds and which it MISSES — the standard known-item test for a systematic-review search. Optionally pass " +
+        "`pool` and `kwFields` to also get leave-one-out term criticality: each term is dropped in turn and the " +
+        "check re-run, showing which terms are load-bearing for recall and which can be pruned without losing a " +
+        "single seed. For a multi-concept query also pass `framework`, so each variant keeps its concept structure. Costs one search per variant, run sequentially against the source's rate limit, so keep the " +
+        "term list to what you actually want tested.",
+      inputSchema: z.object({
+        source: sourceEnum,
+        query: z.string().describe("The assembled search string to test"),
+        seedIds: z.array(z.string()).min(1).max(50)
+          .describe("Record ids the query SHOULD retrieve — PMIDs, ERIC accessions (EJ…/ED…), or NCT ids"),
+        pool: poolSchema.optional().describe("Pass the term pool to also run leave-one-out term criticality"),
+        kwFields: kwFieldsSchema,
+        framework: frameworkSpecSchema.optional()
+          .describe("For leave-one-out on a multi-concept query. " + FRAMEWORK_HINT),
+        leaveOneOut: z.boolean().default(false)
+          .describe("Run the leave-one-out pass. Requires `pool`. One extra search per pooled term."),
+      }),
+      annotations: READS_REMOTE,
     },
-    READS_REMOTE,
     async ({ source, query, seedIds, pool, kwFields, framework, leaveOneOut }) => {
       try {
         // Which seeds does a given string retrieve? One search per string: AND
@@ -979,24 +1021,27 @@ export function createServer(): McpServer {
   );
 
   // ── Emit-only translations for platforms we cannot query ───────────────────
-  server.tool(
+  server.registerTool(
     "reviewseed_translate_query",
-    "Translate a curated term pool into the search syntax of platforms ReviewSeed CANNOT query — " +
-    "Ovid (MEDLINE/Embase), Embase.com, Scopus, Web of Science, EBSCO (CINAHL/PsycINFO), ProQuest, and the " +
-    "Cochrane Library. Returns one string per platform plus a per-platform note on what that syntax can't do " +
-    "(Scopus and Web of Science have no thesaurus, so headings can't explode; Emtree and CINAHL headings differ " +
-    "from MeSH). These strings are UNTESTED by construction — there is no API to run them against — so always " +
-    "pass the caveat on to the user and tell them to verify the result count in the platform itself. Pooled " +
-    "advanced-search snippets are reported under `untranslated` rather than machine-rewritten between vendors.",
     {
-      pool: poolSchema,
-      kwFields: kwFieldsSchema.describe(`Per-keyword field tag; defaults to tiab. ${KW_FIELD_TAGS}`),
-      platforms: z.array(z.enum(PLATFORMS.map(p => p.key) as [string, ...string[]]))
-        .default([])
-        .describe("Restrict to these platform keys; omit or leave empty for all of them"),
-      framework: frameworkSpecSchema.optional().describe(FRAMEWORK_HINT),
+      description:
+        "Translate a curated term pool into the search syntax of platforms ReviewSeed CANNOT query — " +
+        "Ovid (MEDLINE/Embase), Embase.com, Scopus, Web of Science, EBSCO (CINAHL/PsycINFO), ProQuest, and the " +
+        "Cochrane Library. Returns one string per platform plus a per-platform note on what that syntax can't do " +
+        "(Scopus and Web of Science have no thesaurus, so headings can't explode; Emtree and CINAHL headings differ " +
+        "from MeSH). These strings are UNTESTED by construction — there is no API to run them against — so always " +
+        "pass the caveat on to the user and tell them to verify the result count in the platform itself. Pooled " +
+        "advanced-search snippets are reported under `untranslated` rather than machine-rewritten between vendors.",
+      inputSchema: z.object({
+        pool: poolSchema,
+        kwFields: kwFieldsSchema.describe(`Per-keyword field tag; defaults to tiab. ${KW_FIELD_TAGS}`),
+        platforms: z.array(z.enum(PLATFORMS.map(p => p.key) as [string, ...string[]]))
+          .default([])
+          .describe("Restrict to these platform keys; omit or leave empty for all of them"),
+        framework: frameworkSpecSchema.optional().describe(FRAMEWORK_HINT),
+      }),
+      annotations: READS_LOCAL,
     },
-    READS_LOCAL,
     async ({ pool, kwFields, platforms, framework }) => {
       try {
         const m = buildTranslationMatrix(pool, kwFields, framework);

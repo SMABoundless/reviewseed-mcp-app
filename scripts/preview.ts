@@ -25,8 +25,7 @@
 //
 // The script fails, so CI fails, when a tool that renders the panel has no
 // page here, or when the panel mentions a tool the stand-in host cannot answer.
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createServer } from "../server.js";

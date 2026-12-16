@@ -4,8 +4,7 @@
 // the suite runs against server.ts source with no build step, `globalThis.fetch`
 // stubs installed by the test actually apply to the server's adapters, and
 // there's no child process to leak.
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
