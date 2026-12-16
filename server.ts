@@ -35,6 +35,7 @@ import {
 import { buildBooleanQuery, buildFrameworkQuery, FRAMEWORKS, isFullyWrapped, matrixCellQuery, restrictToIds } from "./server/query.js";
 import type { Article, Source } from "./server/types.js";
 import { viewSettings, withViewSettings } from "./server/view-settings.js";
+import { INSTRUCTIONS } from "./server/instructions.js";
 
 // When compiled, server.js lives inside dist/ alongside mcp-app.html
 const DIST_DIR = import.meta.dirname.endsWith("dist")
@@ -109,7 +110,7 @@ function errorResult(e: unknown) {
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: "ReviewSeed", version: SERVER_VERSION });
+  const server = new McpServer({ name: "ReviewSeed", version: SERVER_VERSION }, { instructions: INSTRUCTIONS });
 
   // ── Trigger tool — Claude calls this to open the UI ──────────────────────────
   registerAppTool(

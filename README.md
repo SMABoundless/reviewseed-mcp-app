@@ -154,6 +154,8 @@ server/
                         plus the list of what it deliberately does NOT check
   translate.ts          emit-only vendor syntax for the 7 platforms ReviewSeed can't query —
                         strings a human pastes, never executed here, so the caveat travels with them
+  instructions.ts       what a client reads on connecting: the sources, the usual path and which
+                        tool is for what. Names every tool, under 2,000 characters
 server.ts               registers all 20 tools + the UI resource
 main.ts                 HTTP (Express) / stdio entry point + REST fallback (/api/search, /api/lookup, /api/vocab)
 src/mcp-app.tsx          the React UI (source switcher, 4 input modes, vocab explorer, both builders)

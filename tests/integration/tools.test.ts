@@ -4,6 +4,7 @@
 import { test, before, after, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { startHarness, payload, type Harness } from "../helpers/harness.js";
+import { SNOWBALL_MAX_SEEDS } from "../../server/snowball-run.js";
 import {
   installMockFetch, esearchJson, esearchErrorJson, efetchXml, ericJson, ctJson,
   type MockFetch,
@@ -46,6 +47,19 @@ test("exposes exactly the expected tool set", async () => {
     "reviewseed_vocab_details",
     "reviewseed_vocab_search",
   ]);
+});
+
+test("the server introduces itself: every tool is named in its instructions", async () => {
+  const instructions = h.client.getInstructions() ?? "";
+  const { tools } = await h.client.listTools();
+  for (const tool of tools) {
+    // A whole name, so that reviewseed_search does not pass for another tool that starts the same way
+    assert.match(instructions, new RegExp(`\\b${tool.name}\\b(?!_)`), `${tool.name} is in the instructions`);
+  }
+  assert.match(instructions, /pubmed, trials \(ClinicalTrials\.gov\) and eric/);
+  assert.match(instructions, new RegExp(`up to ${SNOWBALL_MAX_SEEDS} PubMed records`));
+  // Short, because every conversation carries it and a host may cut what runs long
+  assert.ok(instructions.length < 2000, `${instructions.length} characters`);
 });
 
 test("open/search/lookup/advanced_search/snowball share one UI resourceUri; the rest are headless", async () => {
