@@ -46,8 +46,10 @@ for (const c of fx.diffCases) {
 
 // ── Invariants ───────────────────────────────────────────────────────────────
 test("the fingerprint covers every reproducible field, and nothing volatile", () => {
-  const base = { source: "pubmed" as const, query: "q", mode: "boolean" as const, framework: null, limits: [], vocabularies: [] };
-  const fp = (o: Partial<typeof base>) => receiptFingerprint(receiptBasis({ ...base, ...o }));
+  // Typed as what receiptBasis takes: "as const" on the values would pin each field to the one value given here
+  type Basis = Parameters<typeof receiptBasis>[0];
+  const base: Basis = { source: "pubmed", query: "q", mode: "boolean", framework: null, limits: [], vocabularies: [] };
+  const fp = (o: Partial<Basis>) => receiptFingerprint(receiptBasis({ ...base, ...o }));
   const original = fp({});
   assert.notEqual(fp({ query: "q2" }), original, "query must change it");
   assert.notEqual(fp({ source: "eric" }), original, "database must change it");

@@ -27,7 +27,7 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
-      # Type-check plus the offline unit and integration suites. The live suite
+      # Type-check (app, scripts and tests) plus the offline unit and integration suites. The live suite
       # (npm run test:live) calls real upstream APIs and is run by hand before a release.
       - run: npm test
       - run: npm run build
