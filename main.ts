@@ -1,6 +1,6 @@
-import { createMcpExpressApp } from "@modelcontextprotocol/sdk/server/express.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { createMcpExpressApp } from "@modelcontextprotocol/express";
+import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import type { Request, Response } from "express";
 import { createServer } from "./server.js";
 import { ericLookup, ericSearch } from "./server/eric.js";
@@ -88,7 +88,7 @@ async function startStreamableHTTPServer(): Promise<void> {
 
   app.all("/mcp", async (req: Request, res: Response) => {
     const server    = createServer();
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+    const transport = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on("close", () => {
       transport.close().catch(() => {});
       server.close().catch(() => {});

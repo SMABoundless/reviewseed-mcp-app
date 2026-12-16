@@ -26,8 +26,10 @@
     "snapshot": "tsx tests/scripts/gen-shared-surface.ts && tsx tests/scripts/gen-parser-expected.ts && tsx tests/scripts/gen-vocab-expected.ts"
   },
   "dependencies": {
-    "@modelcontextprotocol/ext-apps": "^1.5.0",
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/express": "^2.0.2",
+    "@modelcontextprotocol/ext-apps": "^2.0.4",
+    "@modelcontextprotocol/node": "^2.1.2",
+    "@modelcontextprotocol/server": "^2.5.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@xmldom/xmldom": "^0.9.9",
@@ -38,6 +40,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.5.0",
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.12",
