@@ -225,7 +225,7 @@ that renders the panel has no page, and CI runs it after the build.
 ### Tests
 
 ```bash
-npm test            # type-check + unit and integration tests, offline, a few seconds
+npm test            # type-check (tests included) + unit and integration tests, offline, a few seconds
 npm run test:live   # 6 smoke tests against the real PubMed, NLM, ERIC and ClinicalTrials.gov APIs
 ```
 
