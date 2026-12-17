@@ -52,6 +52,63 @@ test("regex metacharacters in a term are escaped, not interpreted", () => {
   assert.deepEqual(matchedVia(a, ["c.st"]), []);
 });
 
+// Found in Claude Desktop on 2026-12-16: two of eight records came back with an
+// empty matchedVia although they matched the query. One matched "acceptab*" on
+// the word "acceptable"; the other matched "trust" inside an author keyword.
+test("REGRESSION: a truncated term is credited to a word that begins with it", () => {
+  const a = article({ abstract: "The intervention was acceptable to most participants." });
+  assert.deepEqual(matchedVia(a, ["acceptab*"]), ["acceptab*"]);
+  const b = article({ title: "Acceptability of a brief online course" });
+  assert.deepEqual(matchedVia(b, ["acceptab*"]), ["acceptab*"]);
+});
+
+test("a truncated term also matches the bare word, with nothing after the stem", () => {
+  const a = article({ title: "Chronic pain management" });
+  assert.deepEqual(matchedVia(a, ["pain*"]), ["pain*"]);
+});
+
+test("truncation opens the end of the word only: 'accept*' must not match 'unacceptable'", () => {
+  const a = article({ title: "An unacceptable delay" });
+  assert.deepEqual(matchedVia(a, ["accept*"]), []);
+});
+
+test("a stem given without its asterisk is still a whole word, so it is not credited", () => {
+  const a = article({ abstract: "The intervention was acceptable to most participants." });
+  assert.deepEqual(matchedVia(a, ["acceptab"]), []);
+});
+
+test("truncation works inside a phrase, on one word or several", () => {
+  const a = article({ title: "Outcomes after organ transplantation" });
+  assert.deepEqual(matchedVia(a, ["organ transplant*"]), ["organ transplant*"]);
+  const b = article({ abstract: "Use of cellular phones on the ward." });
+  assert.deepEqual(matchedVia(b, ["cell* phone*"]), ["cell* phone*"]);
+  assert.deepEqual(matchedVia(b, ["cell* tower*"]), []);
+});
+
+test("an asterisk that does not follow a word character stays a literal asterisk", () => {
+  const a = article({ title: "Significance (*p < .05) of the pooled effect" });
+  assert.deepEqual(matchedVia(a, ["(*p"]), ["(*p"]);
+  assert.deepEqual(matchedVia(article({ title: "Significance (p < .05)" }), ["(*p"]), []);
+});
+
+test("REGRESSION: a word inside an author keyword is credited, as PubMed's [tiab] searches keywords", () => {
+  const a = article({ title: "Securing hospital networks", keywords: ["zero trust architecture"] });
+  assert.deepEqual(matchedVia(a, ["trust"]), ["trust"]);
+  assert.deepEqual(matchedVia(a, ["zero trust"]), ["zero trust"]);
+  assert.deepEqual(matchedVia(a, ["architect*"]), ["architect*"]);
+});
+
+test("a word inside an author keyword still needs its boundaries: 'rust' must not match 'trust'", () => {
+  const a = article({ keywords: ["zero trust architecture"] });
+  assert.deepEqual(matchedVia(a, ["rust"]), []);
+});
+
+test("a phrase does not match across the end of one field and the start of the next", () => {
+  const a = article({ title: "Getting to zero", abstract: "Trust in clinicians was measured.", keywords: ["architecture"] });
+  assert.deepEqual(matchedVia(a, ["zero trust"]), []);
+  assert.deepEqual(matchedVia(a, ["measured architecture"]), []);
+});
+
 test("returns only the subset of terms that actually matched, preserving input order", () => {
   const a = article({ title: "Chronic pain", mesh: ["Neuralgia"] });
   assert.deepEqual(matchedVia(a, ["Neuralgia", "absent", "pain"]), ["Neuralgia", "pain"]);

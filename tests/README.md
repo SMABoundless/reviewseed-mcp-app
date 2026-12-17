@@ -6,7 +6,7 @@ npm run test:live     # hits the real APIs — run before releases / when upstre
 npm run snapshot      # regenerate the generated fixtures after changing shared config/parsers
 ```
 
-`npm test` typechecks the app and these tests (`npm run typecheck:test` does that step alone), then runs the unit + integration suites (585 tests, ~1.7s, no network).
+`npm test` typechecks the app and these tests (`npm run typecheck:test` does that step alone), then runs the unit + integration suites (594 tests, ~1.7s, no network).
 
 ## Layout
 
@@ -33,7 +33,7 @@ npm run snapshot      # regenerate the generated fixtures after changing shared 
 | `unit/libkey-parity.test.ts` | **Cross-repo** — LibKey.io link building, and that no URL pins a library | none |
 | `unit/vocab-parity.test.ts` | **Cross-repo** — MeSH vocabulary fetchers + the slow-lookup rule | none |
 | `unit/translation-parity.test.ts` | **Cross-repo** — emit-only vendor syntax (Ovid, Embase.com, Scopus, WoS, EBSCO, ProQuest, Cochrane) | none |
-| `unit/match.test.ts` | `matchedVia` word-boundary matching, regex escaping, immutability | none |
+| `unit/match.test.ts` | `matchedVia` word-boundary matching, truncated terms (`acceptab*`), words inside author keywords, regex escaping, immutability | none |
 | `unit/eric-thesaurus.test.ts` | Shipped ERIC Thesaurus snapshot: synonym search, ranking, hierarchy | none (local asset) |
 | `integration/tools.test.ts` | Real MCP client ↔ server over `InMemoryTransport`, all HTTP stubbed | stubbed |
 | `live/smoke.test.ts` | Upstream API contracts still match what the adapters parse | **real** |
