@@ -178,8 +178,10 @@ export function createServer(): McpServer {
         matchTerms: z.array(z.string()).optional().describe(
           "Pool terms this query was built from (e.g. the OR'd terms in a Boolean/framework string). When given, " +
           "each result gets a `matchedVia` array — the subset of these terms actually found in that record (MeSH/" +
-          "descriptor/keyword exact match, or free-text substring in title/abstract) — instead of leaving you to " +
-          "cross-reference the full descriptor list by hand to see why it matched.",
+          "descriptor/keyword exact match, or a whole word or phrase in the title, the abstract or an author " +
+          "keyword) — instead of leaving you to cross-reference the full descriptor list by hand to see why it " +
+          "matched. Give a truncated term with its asterisk (\"acceptab*\"), as it stands in the query: it is then " +
+          "credited to any word that begins with it, where the bare stem \"acceptab\" matches only that exact word.",
         ),
         detail: detailSchema,
       }),
