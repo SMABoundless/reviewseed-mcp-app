@@ -91,6 +91,24 @@ export const efetchXml = (articles: Array<{ pmid: string; title?: string; mesh?:
       <KeywordList>${(a.keywords ?? []).map(k => `<Keyword>${k}</Keyword>`).join("")}</KeywordList>
     </MedlineCitation></PubmedArticle>`).join("")}</PubmedArticleSet>`;
 
+// A whole book as PubMed serves it: <PubmedBookArticle>, a sibling of
+// <PubmedArticle> in the same set, with its title in <BookTitle>.
+export const efetchBookXml = (b: { pmid: string; title?: string }) =>
+  `<PubmedBookArticle><BookDocument>
+      <PMID Version="1">${b.pmid}</PMID>
+      <Book>
+        <Publisher><PublisherName>Test Press</PublisherName></Publisher>
+        <BookTitle>${b.title ?? "A Book"}</BookTitle>
+        <PubDate><Year>2024</Year></PubDate>
+        <AuthorList Type="authors"><Author><LastName>Roe</LastName><Initials>R</Initials></Author></AuthorList>
+      </Book>
+      <Abstract><AbstractText>Book abstract.</AbstractText></Abstract>
+    </BookDocument></PubmedBookArticle>`;
+
+// A <PubmedArticleSet> holding journal articles and books together.
+export const efetchXmlWithBooks = (articles: Parameters<typeof efetchXml>[0], books: Array<Parameters<typeof efetchBookXml>[0]>) =>
+  efetchXml(articles).replace("</PubmedArticleSet>", `${books.map(efetchBookXml).join("")}</PubmedArticleSet>`);
+
 export const ericJson = (docs: Array<Record<string, unknown>>, numFound = docs.length) =>
   JSON.stringify({ response: { docs, numFound } });
 

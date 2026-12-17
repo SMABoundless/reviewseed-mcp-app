@@ -1,5 +1,27 @@
 {
   "pubmed": {
+    "20301510": {
+      "src": "pubmed",
+      "pmid": "20301510",
+      "doi": "",
+      "title": "FBN1-Related Marfan Syndrome",
+      "authors": [
+        "Dietz H"
+      ],
+      "year": "2001",
+      "journal": "GeneReviews®",
+      "keywords": [
+        "Fibrillin-1",
+        "FBN1"
+      ],
+      "mesh": [],
+      "eric": [],
+      "abstract": "FBN1-related Marfan syndrome is a systemic disorder. It is inherited in an autosomal dominant manner.",
+      "pubtypes": [
+        "Review"
+      ],
+      "url": "https://pubmed.ncbi.nlm.nih.gov/20301510/"
+    },
     "22486677": {
       "src": "pubmed",
       "pmid": "22486677",
@@ -43,6 +65,28 @@
         "Review"
       ],
       "url": "https://pubmed.ncbi.nlm.nih.gov/30567716/"
+    },
+    "42866500": {
+      "src": "pubmed",
+      "pmid": "42866500",
+      "doi": "10.25302/03.2025.IHS.2018C212902IC",
+      "title": "Comparative Effectiveness of Direct Admission and Admission Through Emergency Departments for Children",
+      "authors": [
+        "Leyenaar JK",
+        "Acquilano SC",
+        "Taylor JA",
+        "Freyleue SD"
+      ],
+      "year": "2025",
+      "journal": "Patient-Centered Outcomes Research Institute (PCORI)",
+      "keywords": [],
+      "mesh": [],
+      "eric": [],
+      "abstract": "Background part. Conclusions part.",
+      "pubtypes": [
+        "Review"
+      ],
+      "url": "https://pubmed.ncbi.nlm.nih.gov/42866500/"
     }
   },
   "eric": {
