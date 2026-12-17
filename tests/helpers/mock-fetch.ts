@@ -93,15 +93,18 @@ export const efetchXml = (articles: Array<{ pmid: string; title?: string; mesh?:
 
 // A whole book as PubMed serves it: <PubmedBookArticle>, a sibling of
 // <PubmedArticle> in the same set, with its title in <BookTitle>.
-export const efetchBookXml = (b: { pmid: string; title?: string }) =>
+// With `chapter`, a chapter of that book: its own <ArticleTitle> and authors.
+export const efetchBookXml = (b: { pmid: string; title?: string; chapter?: string }) =>
   `<PubmedBookArticle><BookDocument>
       <PMID Version="1">${b.pmid}</PMID>
       <Book>
         <Publisher><PublisherName>Test Press</PublisherName></Publisher>
         <BookTitle>${b.title ?? "A Book"}</BookTitle>
         <PubDate><Year>2024</Year></PubDate>
-        <AuthorList Type="authors"><Author><LastName>Roe</LastName><Initials>R</Initials></Author></AuthorList>
-      </Book>
+        <AuthorList Type="${b.chapter ? "editors" : "authors"}"><Author><LastName>Roe</LastName><Initials>R</Initials></Author></AuthorList>
+      </Book>${b.chapter ? `
+      <ArticleTitle>${b.chapter}</ArticleTitle>
+      <AuthorList Type="authors"><Author><LastName>Poe</LastName><Initials>P</Initials></Author></AuthorList>` : ""}
       <Abstract><AbstractText>Book abstract.</AbstractText></Abstract>
     </BookDocument></PubmedBookArticle>`;
 

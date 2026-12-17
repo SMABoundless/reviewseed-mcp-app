@@ -165,6 +165,7 @@ export async function efetchXml(pmids: string[]): Promise<Record<string, Article
       keywords: [...new Set(keywords)], mesh: [...new Set(mesh)], eric: [],
       abstract: stripTags(abstractText).trim(), pubtypes,
       url: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`,
+      ...(isBook ? { kind: isChapter ? "chapter" as const : "book" as const } : {}),
     };
   }
   return out;

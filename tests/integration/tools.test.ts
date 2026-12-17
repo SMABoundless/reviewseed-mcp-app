@@ -131,6 +131,36 @@ test("REGRESSION: a pasted PMID that belongs to a book is found, not reported as
   assert.deepEqual(r.unmatched ?? [], []);
 });
 
+test("a book and a chapter found by a search export as BOOK and CHAP, not as journal articles", async () => {
+  mock = installMockFetch([
+    { match: "esearch.fcgi", body: esearchJson(["111", "222", "333"], 3) },
+    { match: "efetch.fcgi", body: efetchXmlWithBooks([{ pmid: "111" }], [
+      { pmid: "222", title: "A Handbook of Pain" },
+      { pmid: "333", title: "A Handbook of Pain", chapter: "Neuropathic pain" },
+    ]) },
+  ]);
+  const found = payload(await call("reviewseed_search", { source: "pubmed", query: "pain" }));
+  assert.deepEqual(found.articles.map((a: { kind?: string }) => a.kind), [undefined, "book", "chapter"]);
+  assert.deepEqual(found.articles[2].authors, ["Poe P"]);
+
+  const ris = payload(await call("reviewseed_export_records", { format: "ris", records: found.articles }));
+  assert.deepEqual(ris.content.match(/^TY  - \w+/gm), ["TY  - JOUR", "TY  - BOOK", "TY  - CHAP"]);
+  assert.match(ris.content, /TY  - BOOK\r\nTI  - A Handbook of Pain\r\nAU  - Roe R\r\nPB  - Test Press\r\n/);
+  assert.match(ris.content, /TY  - CHAP\r\nTI  - Neuropathic pain\r\nAU  - Poe P\r\nT2  - A Handbook of Pain\r\n/);
+
+  const bib = payload(await call("reviewseed_export_records", { format: "bibtex", records: found.articles }));
+  assert.deepEqual(bib.content.match(/^@\w+/gm), ["@article", "@book", "@incollection"]);
+});
+
+test("the brief form of a search keeps `kind`, so a brief record still exports as a book", async () => {
+  mock = installMockFetch([
+    { match: "esearch.fcgi", body: esearchJson(["222"], 1) },
+    { match: "efetch.fcgi", body: efetchXmlWithBooks([], [{ pmid: "222", title: "A Handbook of Pain" }]) },
+  ]);
+  const brief = payload(await call("reviewseed_search", { source: "pubmed", query: "pain", detail: "brief" }));
+  assert.equal(brief.articles[0].kind, "book");
+});
+
 test("matchTerms annotates each result with why it matched", async () => {
   mock = installMockFetch([
     { match: "esearch.fcgi", body: esearchJson(["111"]) },
