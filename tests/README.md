@@ -6,7 +6,7 @@ npm run test:live     # hits the real APIs — run before releases / when upstre
 npm run snapshot      # regenerate the generated fixtures after changing shared config/parsers
 ```
 
-`npm test` typechecks the app and these tests (`npm run typecheck:test` does that step alone), then runs the unit + integration suites (594 tests, ~1.7s, no network).
+`npm test` typechecks the app and these tests (`npm run typecheck:test` does that step alone), then runs the unit + integration suites (601 tests, ~1.7s, no network).
 
 ## Layout
 
@@ -16,7 +16,7 @@ npm run snapshot      # regenerate the generated fixtures after changing shared 
 | `unit/parity.test.ts` | **Cross-repo** — query assembly (Boolean + framework) | none |
 | `unit/formatter-parity.test.ts` | **Cross-repo** — per-source term formatters | none |
 | `unit/shared-surface.test.ts` | **Cross-repo** — field lists + framework config snapshot | none |
-| `unit/parser-parity.test.ts` | **Cross-repo** — upstream-response parsers | none |
+| `unit/parser-parity.test.ts` | **Cross-repo** — upstream-response parsers, including PubMed's book and chapter records | none |
 | `unit/protocol.test.ts` | **Cross-repo** — the Search Protocol object (reporting foundation) | none |
 | `unit/term-yield.test.ts` | **Cross-repo** — the term-yield analysis over a protocol object | none |
 | `unit/lint-parity.test.ts` | **Cross-repo** — the 13 lint rules + PRESS domain mapping | none |

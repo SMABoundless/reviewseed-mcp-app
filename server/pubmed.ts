@@ -65,6 +65,13 @@ async function esearch(term: string, retstart = 0, retmax = 10): Promise<{ ids: 
   }
 }
 
+// PubMed serves two kinds of record in one PubmedArticleSet: journal articles
+// (PubmedArticle) and books and book chapters from the NCBI Bookshelf
+// (PubmedBookArticle: StatPearls, GeneReviews, agency reports). Reading only
+// the first dropped every book without a word, so a page asked for 25 records
+// could show 24 while the total still counted all of them.
+const RECORD_TAGS = ["PubmedArticle", "PubmedBookArticle"] as const;
+
 export async function efetchXml(pmids: string[]): Promise<Record<string, Article>> {
   if (!pmids.length) return {};
   const r = await ncbiFetch(`${PUBMED_BASE}/efetch.fcgi?db=pubmed&id=${pmids.join(",")}&rettype=xml&retmode=xml`);
@@ -77,16 +84,50 @@ export async function efetchXml(pmids: string[]): Promise<Record<string, Article
   const xml = await r.text();
   const doc = new DOMParser().parseFromString(xml, "text/xml");
   const out: Record<string, Article> = {};
-  const articles = doc.getElementsByTagName("PubmedArticle");
-  for (let i = 0; i < articles.length; i++) {
-    const art = articles[i];
-    const pmid = art.getElementsByTagName("PMID")[0]?.textContent?.trim();
+  const records = RECORD_TAGS.flatMap(tag => {
+    const els = doc.getElementsByTagName(tag);
+    return Array.from({ length: els.length }, (_, i) => ({ art: els[i], isBook: tag === "PubmedBookArticle" }));
+  });
+  for (const { art, isBook } of records) {
+    const first = (name: string) => art.getElementsByTagName(name)[0];
+    const pmid = first("PMID")?.textContent?.trim();
     if (!pmid) continue;
-    const title = stripTags(art.getElementsByTagName("ArticleTitle")[0]?.textContent ?? "").trim();
-    const journal = art.getElementsByTagName("ISOAbbreviation")[0]?.textContent?.trim() ?? "";
-    const year = art.getElementsByTagName("PubDate")[0]?.getElementsByTagName("Year")[0]?.textContent
-      ?? art.getElementsByTagName("MedlineDate")[0]?.textContent?.slice(0, 4) ?? "";
-    const authorEls = art.getElementsByTagName("Author");
+    // A chapter has its own ArticleTitle and names its book in BookTitle; a
+    // whole book has only BookTitle. Where a journal would be named, a chapter
+    // gives its book and a whole book its publisher, as PubMed's own citation
+    // does ("In: StatPearls", "Washington (DC): PCORI").
+    const articleTitle = stripTags(first("ArticleTitle")?.textContent ?? "").trim();
+    const bookTitle = isBook ? stripTags(first("BookTitle")?.textContent ?? "").trim() : "";
+    const isChapter = isBook && !!articleTitle;
+    const title = articleTitle || bookTitle;
+    const journal = !isBook ? first("ISOAbbreviation")?.textContent?.trim() ?? ""
+      : isChapter ? bookTitle
+      : first("PublisherName")?.textContent?.trim() ?? "";
+    // A chapter is dated by when it was contributed: the book's own PubDate can
+    // be decades older (GeneReviews has carried 1993 since it began).
+    const year = (isChapter ? first("ContributionDate")?.getElementsByTagName("Year")[0]?.textContent : undefined)
+      ?? first("PubDate")?.getElementsByTagName("Year")[0]?.textContent
+      ?? first("MedlineDate")?.textContent?.slice(0, 4) ?? "";
+    // A book record can carry several AuthorLists: the book's editors, the
+    // book's authors, and a chapter's own authors (a direct child of
+    // BookDocument, where the book's lists sit inside Book). Reading every
+    // Author in document order, as for an article, would credit a GeneReviews
+    // chapter to the series editors. Take the chapter's own authors, else the
+    // book's authors, else whichever list comes first.
+    let authorEls = art.getElementsByTagName("Author");
+    if (isBook) {
+      const lists = art.getElementsByTagName("AuthorList");
+      const pick = (own: boolean, type?: string) => {
+        for (let j = 0; j < lists.length; j++) {
+          if (own && lists[j].parentNode?.nodeName !== "BookDocument") continue;
+          if (type && lists[j].getAttribute("Type") !== type) continue;
+          return lists[j];
+        }
+        return undefined;
+      };
+      const list = (isChapter ? pick(true, "authors") ?? pick(true) : undefined) ?? pick(false, "authors") ?? pick(false);
+      if (list) authorEls = list.getElementsByTagName("Author");
+    }
     const authors: string[] = [];
     for (let j = 0; j < Math.min(authorEls.length, 4); j++) {
       const last = authorEls[j].getElementsByTagName("LastName")[0]?.textContent ?? "";

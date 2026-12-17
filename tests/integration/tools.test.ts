@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { startHarness, payload, type Harness } from "../helpers/harness.js";
 import { SNOWBALL_MAX_SEEDS } from "../../server/snowball-run.js";
 import {
-  installMockFetch, esearchJson, esearchErrorJson, efetchXml, ericJson, ctJson,
+  installMockFetch, esearchJson, esearchErrorJson, efetchXml, efetchXmlWithBooks, ericJson, ctJson,
   type MockFetch,
 } from "../helpers/mock-fetch.js";
 
@@ -107,6 +107,28 @@ test("pubmed search returns parsed articles with MeSH and keywords", async () =>
   assert.equal(r.articles[0].pmid, "111");
   assert.deepEqual(r.articles[0].mesh, ["Neuralgia"]);
   assert.deepEqual(r.articles[0].keywords, ["pain"]);
+});
+
+test("REGRESSION: a book among the results is returned in its place, not dropped", async () => {
+  mock = installMockFetch([
+    { match: "esearch.fcgi", body: esearchJson(["111", "222", "333"], 3) },
+    { match: "efetch.fcgi", body: efetchXmlWithBooks([{ pmid: "111" }, { pmid: "333" }], [{ pmid: "222", title: "A Handbook of Pain" }]) },
+  ]);
+  const r = payload(await call("reviewseed_search", { source: "pubmed", query: "pain" }));
+  assert.equal(r.total, 3);
+  assert.deepEqual(r.articles.map((a: { pmid: string }) => a.pmid), ["111", "222", "333"]);
+  assert.equal(r.articles[1].title, "A Handbook of Pain");
+  assert.equal(r.articles[1].journal, "Test Press");
+  assert.deepEqual(r.articles[1].authors, ["Roe R"]);
+});
+
+test("REGRESSION: a pasted PMID that belongs to a book is found, not reported as unmatched", async () => {
+  mock = installMockFetch([
+    { match: "efetch.fcgi", body: efetchXmlWithBooks([], [{ pmid: "42866500", title: "A Report" }]) },
+  ]);
+  const r = payload(await call("reviewseed_lookup", { source: "pubmed", text: "PMID: 42866500" }));
+  assert.deepEqual(r.articles.map((a: { pmid: string }) => a.pmid), ["42866500"]);
+  assert.deepEqual(r.unmatched ?? [], []);
 });
 
 test("matchTerms annotates each result with why it matched", async () => {

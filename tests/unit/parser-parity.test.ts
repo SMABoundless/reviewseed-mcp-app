@@ -58,6 +58,37 @@ test("PubMed: single-character keywords are dropped; multi-part abstracts are jo
   assert.equal(expected.pubmed["30567716"].abstract, "First part. Second part.");
 });
 
+// Books. Both parsers once read <PubmedArticle> only, so every book and book
+// chapter (<PubmedBookArticle>) vanished from its page while the total still
+// counted it. Found 2026-12-16: a page asked for 25 records came back with 24.
+test("PubMed: a book record is read, not dropped", () => {
+  assert.deepEqual(Object.keys(expected.pubmed).sort(), [...inputs.efetchPmids].sort());
+});
+
+test("PubMed: a whole book takes its title from BookTitle and names its publisher where a journal would be", () => {
+  const book = expected.pubmed["42866500"];
+  assert.equal(book.title, "Comparative Effectiveness of Direct Admission and Admission Through Emergency Departments for Children");
+  assert.equal(book.journal, "Patient-Centered Outcomes Research Institute (PCORI)");
+  assert.equal(book.year, "2025");
+  assert.equal(book.doi, "10.25302/03.2025.IHS.2018C212902IC");
+  assert.equal(book.authors.length, 4);
+  assert.deepEqual(book.mesh, []);
+});
+
+test("PubMed: a chapter keeps its own title and names its book, with markup stripped from both", () => {
+  const chapter = expected.pubmed["20301510"];
+  assert.equal(chapter.title, "FBN1-Related Marfan Syndrome");
+  assert.equal(chapter.journal, "GeneReviews\u00ae");
+});
+
+test("PubMed: a chapter is credited to its own authors, not the book's editors", () => {
+  assert.deepEqual(expected.pubmed["20301510"].authors, ["Dietz H"]);
+});
+
+test("PubMed: a chapter is dated by its ContributionDate, not the book's older PubDate", () => {
+  assert.equal(expected.pubmed["20301510"].year, "2001");
+});
+
 test("ERIC: array-valued title is unwrapped, blank/whitespace descriptors cleaned", () => {
   assert.equal(expected.eric.title, "The Science of Reading Comprehension Instruction");
   assert.deepEqual(expected.eric.eric, ["Reading Comprehension", "Reading Instruction"]);
