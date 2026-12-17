@@ -89,6 +89,13 @@ test("PubMed: a chapter is dated by its ContributionDate, not the book's older P
   assert.equal(expected.pubmed["20301510"].year, "2001");
 });
 
+test("PubMed: a book and a chapter say which they are in `kind`; a journal article carries none", () => {
+  assert.equal(expected.pubmed["42866500"].kind, "book");
+  assert.equal(expected.pubmed["20301510"].kind, "chapter");
+  assert.equal("kind" in expected.pubmed["30567716"], false);
+  assert.equal("kind" in expected.pubmed["22486677"], false);
+});
+
 test("ERIC: array-valued title is unwrapped, blank/whitespace descriptors cleaned", () => {
   assert.equal(expected.eric.title, "The Science of Reading Comprehension Instruction");
   assert.deepEqual(expected.eric.eric, ["Reading Comprehension", "Reading Instruction"]);

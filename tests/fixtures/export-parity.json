@@ -23,7 +23,13 @@
     "route when it lands in a spreadsheet. It is the UNIVERSAL LibKey form, so each",
     "reader gets their own institution. RIS and BibTeX deliberately do NOT carry it:",
     "reference managers and screening tools resolve full text through their own",
-    "link resolver, and a second UR line would compete with the canonical URL."
+    "link resolver, and a second UR line would compete with the canonical URL.",
+    "",
+    "A PubMed record from the NCBI Bookshelf carries `kind`: \"book\" or \"chapter\".",
+    "It is the only thing on the record that says so, and both PubMed readers set",
+    "it. A whole book holds its publisher where a journal would be (RIS PB, BibTeX",
+    "publisher); a chapter holds its book there (RIS T2, BibTeX booktitle). Without",
+    "`kind` a PubMed record is a journal article, as before."
   ],
   "version": 1,
   "records": {
@@ -83,6 +89,39 @@
       ],
       "year": "2020",
       "url": "https://clinicaltrials.gov/study/NCT04280705"
+    },
+    "pubmedBook": {
+      "src": "pubmed",
+      "pmid": "42866500",
+      "doi": "10.25302/abc",
+      "title": "A Report on Direct Admission",
+      "authors": [
+        "Leyenaar JK",
+        "Acquilano SC"
+      ],
+      "journal": "Made-up Research Institute (MRI)",
+      "year": "2025",
+      "abstract": "Background part.",
+      "keywords": [],
+      "mesh": [],
+      "url": "https://pubmed.ncbi.nlm.nih.gov/42866500/",
+      "kind": "book"
+    },
+    "websiteShapedChapter": {
+      "pmid": "20301510",
+      "doi": "",
+      "title": "A Chapter on One Condition",
+      "authors": [
+        "Dietz H"
+      ],
+      "journal": "MadeUpReviews",
+      "year": "2001",
+      "abstract": "",
+      "keywords": [
+        "Fibrillin-1"
+      ],
+      "mesh": [],
+      "kind": "chapter"
     }
   },
   "risCases": [
@@ -123,6 +162,20 @@
       "expected": "TY  - JOUR\r\nTI  - No src, no url\r\nAU  - Ng B\r\nT2  - J Two\r\nPY  - 2020\r\nAN  - 29876543\r\nDB  - PubMed\r\nKW  - Asthma\r\nER  - \r\n\r\nTY  - RPRT\r\nTI  - A report, with comma\r\nAU  - Smith, Jane\r\nPY  - 2023\r\nAN  - ED605432\r\nDB  - ERIC\r\nKW  - Distance Education\r\nER  - \r\n"
     },
     {
+      "name": "a whole book is a BOOK, with its publisher in PB where a journal's T2 would be",
+      "records": [
+        "pubmedBook"
+      ],
+      "expected": "TY  - BOOK\r\nTI  - A Report on Direct Admission\r\nAU  - Leyenaar JK\r\nAU  - Acquilano SC\r\nPB  - Made-up Research Institute (MRI)\r\nPY  - 2025\r\nAB  - Background part.\r\nDO  - 10.25302/abc\r\nAN  - 42866500\r\nDB  - PubMed\r\nUR  - https://pubmed.ncbi.nlm.nih.gov/42866500/\r\nER  - \r\n"
+    },
+    {
+      "name": "a chapter is a CHAP, with its book in T2, also from a website-shaped record",
+      "records": [
+        "websiteShapedChapter"
+      ],
+      "expected": "TY  - CHAP\r\nTI  - A Chapter on One Condition\r\nAU  - Dietz H\r\nT2  - MadeUpReviews\r\nPY  - 2001\r\nAN  - 20301510\r\nDB  - PubMed\r\nKW  - Fibrillin-1\r\nER  - \r\n"
+    },
+    {
       "name": "no records yields an empty file, not a stray newline",
       "records": [],
       "expected": ""
@@ -144,6 +197,20 @@
       "expected": "@techreport{smith2023-ED605432,\n  title = {{A report, with comma}},\n  author = {Smith, Jane},\n  year = {2023},\n  note = {Accession ED605432}\n}\n"
     },
     {
+      "name": "a whole book becomes a book with a publisher, not an article with a journal",
+      "records": [
+        "pubmedBook"
+      ],
+      "expected": "@book{leyenaar2025-42866500,\n  title = {{A Report on Direct Admission}},\n  author = {Leyenaar JK and Acquilano SC},\n  publisher = {Made-up Research Institute (MRI)},\n  year = {2025},\n  doi = {10.25302/abc},\n  note = {Accession 42866500},\n  url = {https://pubmed.ncbi.nlm.nih.gov/42866500/}\n}\n"
+    },
+    {
+      "name": "a chapter becomes an incollection with a booktitle",
+      "records": [
+        "websiteShapedChapter"
+      ],
+      "expected": "@incollection{dietz2001-20301510,\n  title = {{A Chapter on One Condition}},\n  author = {Dietz H},\n  booktitle = {MadeUpReviews},\n  year = {2001},\n  note = {Accession 20301510}\n}\n"
+    },
+    {
       "name": "no records yields an empty file",
       "records": [],
       "expected": ""
@@ -163,6 +230,14 @@
         "pubmedFull"
       ],
       "expected": "id,type,title,authors,journal,year,doi,keywords,url,libkey\r\n31234567,JOUR,Mindfulness & burnout: a 50% trial,Doe J; Roe A,J Test,2024,10.1/abc,burnout; Mindfulness,https://pubmed.ncbi.nlm.nih.gov/31234567/,https://libkey.io/31234567\r\n"
+    },
+    {
+      "name": "the type column says BOOK and CHAP",
+      "records": [
+        "pubmedBook",
+        "websiteShapedChapter"
+      ],
+      "expected": "id,type,title,authors,journal,year,doi,keywords,url,libkey\r\n42866500,BOOK,A Report on Direct Admission,Leyenaar JK; Acquilano SC,Made-up Research Institute (MRI),2025,10.25302/abc,,https://pubmed.ncbi.nlm.nih.gov/42866500/,https://libkey.io/42866500\r\n20301510,CHAP,A Chapter on One Condition,Dietz H,MadeUpReviews,2001,,Fibrillin-1,,https://libkey.io/20301510\r\n"
     },
     {
       "name": "no records still emits the header row",

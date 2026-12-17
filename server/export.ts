@@ -30,11 +30,17 @@ const CRLF = "\r\n";
  * RIS reference type. ERIC accessions carry it in the prefix: EJ is a journal
  * article, ED is a document (report, conference paper, dissertation). Getting
  * this wrong sends a report into a screening tool labelled as a journal article.
+ *
+ * A PubMed record from the NCBI Bookshelf says what it is in `kind` (set by the
+ * PubMed reader): a whole book or a chapter of one. Without `kind` a PubMed
+ * record is a journal article, which is also what a record built by hand gets.
  */
 export function risType(rec: ExportRecord, source?: Source): string {
   const src = rec.src ?? source;
   if (src === "trials") return "RPRT";                     // a registration, not a paper
   if (/^ED/i.test(rec.pmid)) return "RPRT";                // ERIC document
+  if (rec.kind === "book") return "BOOK";
+  if (rec.kind === "chapter") return "CHAP";
   return "JOUR";
 }
 
@@ -42,10 +48,14 @@ const risLine = (tag: string, value: string) => `${tag}  - ${value}`;
 
 /** One RIS record. Empty fields are omitted rather than emitted blank. */
 function risRecord(rec: ExportRecord, source?: Source): string {
-  const lines: string[] = [risLine("TY", risType(rec, source))];
+  const type = risType(rec, source);
+  const lines: string[] = [risLine("TY", type)];
   if (rec.title) lines.push(risLine("TI", rec.title));
   for (const a of rec.authors ?? []) lines.push(risLine("AU", a));
-  if (rec.journal) lines.push(risLine("T2", rec.journal));
+  // `journal` holds whatever stands where a journal would: for a whole book
+  // that is its publisher (PB). For a chapter it is the book, and T2 is where
+  // RIS puts a chapter's book title, as it is where it puts an article's journal.
+  if (rec.journal) lines.push(risLine(type === "BOOK" ? "PB" : "T2", rec.journal));
   if (rec.year) lines.push(risLine("PY", rec.year));
   if (rec.abstract) lines.push(risLine("AB", rec.abstract.replace(/[\r\n]+/g, " ").trim()));
   if (rec.doi) lines.push(risLine("DO", rec.doi));
@@ -101,12 +111,15 @@ export function bibtexKey(rec: ExportRecord): string {
 }
 
 function bibtexEntry(rec: ExportRecord, source?: Source): string {
-  const type = risType(rec, source) === "RPRT" ? "techreport" : "article";
+  const ris = risType(rec, source);
+  const type = ris === "RPRT" ? "techreport" : ris === "BOOK" ? "book" : ris === "CHAP" ? "incollection" : "article";
+  // What `journal` holds differs by type, and so does the BibTeX field for it
+  const venue = type === "techreport" ? "institution" : type === "book" ? "publisher" : type === "incollection" ? "booktitle" : "journal";
   const fields: Array<[string, string]> = [];
   // Double braces keep the title's capitalisation; BibTeX lowercases otherwise.
   if (rec.title) fields.push(["title", `{${texEscape(rec.title)}}`]);
   if (rec.authors?.length) fields.push(["author", texEscape(rec.authors.join(" and "))]);
-  if (rec.journal) fields.push([type === "techreport" ? "institution" : "journal", texEscape(rec.journal)]);
+  if (rec.journal) fields.push([venue, texEscape(rec.journal)]);
   if (rec.year) fields.push(["year", texEscape(rec.year)]);
   if (rec.doi) fields.push(["doi", texEscape(rec.doi)]);
   if (rec.pmid) fields.push(["note", texEscape(`Accession ${rec.pmid}`)]);

@@ -18,6 +18,10 @@ export interface Article {
   abstract: string;
   pubtypes: string[];
   url: string;
+  // PubMed only, and only on a record from the NCBI Bookshelf: a whole book,
+  // or a chapter of one. A journal article carries no `kind`. Exports read it
+  // to type the record, since nothing else on the record says it is a book.
+  kind?: "book" | "chapter";
   peerReviewed?: boolean;
   ctStatus?: string;
   hasResults?: boolean;

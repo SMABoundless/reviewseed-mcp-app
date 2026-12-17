@@ -20,7 +20,8 @@
       "pubtypes": [
         "Review"
       ],
-      "url": "https://pubmed.ncbi.nlm.nih.gov/20301510/"
+      "url": "https://pubmed.ncbi.nlm.nih.gov/20301510/",
+      "kind": "chapter"
     },
     "22486677": {
       "src": "pubmed",
@@ -86,7 +87,8 @@
       "pubtypes": [
         "Review"
       ],
-      "url": "https://pubmed.ncbi.nlm.nih.gov/42866500/"
+      "url": "https://pubmed.ncbi.nlm.nih.gov/42866500/",
+      "kind": "book"
     }
   },
   "eric": {
