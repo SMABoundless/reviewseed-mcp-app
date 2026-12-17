@@ -100,7 +100,9 @@ export async function efetchXml(pmids: string[]): Promise<Record<string, Article
     const bookTitle = isBook ? stripTags(first("BookTitle")?.textContent ?? "").trim() : "";
     const isChapter = isBook && !!articleTitle;
     const title = articleTitle || bookTitle;
-    const journal = !isBook ? first("ISOAbbreviation")?.textContent?.trim() ?? ""
+    // A journal article gives the journal's full title, as the website does,
+    // and falls back to the abbreviation when a record has no title.
+    const journal = !isBook ? (first("Journal")?.getElementsByTagName("Title")[0]?.textContent?.trim() || first("ISOAbbreviation")?.textContent?.trim() || "")
       : isChapter ? bookTitle
       : first("PublisherName")?.textContent?.trim() ?? "";
     // A chapter is dated by when it was contributed: the book's own PubDate can
