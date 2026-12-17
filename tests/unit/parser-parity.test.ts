@@ -96,6 +96,13 @@ test("PubMed: a book and a chapter say which they are in `kind`; a journal artic
   assert.equal("kind" in expected.pubmed["22486677"], false);
 });
 
+test("PubMed: a journal article gives the journal's full title, and the abbreviation only when there is no title", () => {
+  // The abbreviation is in the input beside the title, so this fails if the parser prefers it
+  assert.match(inputs.efetchXml, /<Title>Advances in health sciences education : theory and practice<\/Title><ISOAbbreviation>Adv Health Sci Educ</);
+  assert.equal(expected.pubmed["30567716"].journal, "Advances in health sciences education : theory and practice");
+  assert.equal(expected.pubmed["22486677"].journal, "J Old");
+});
+
 test("ERIC: array-valued title is unwrapped, blank/whitespace descriptors cleaned", () => {
   assert.equal(expected.eric.title, "The Science of Reading Comprehension Instruction");
   assert.deepEqual(expected.eric.eric, ["Reading Comprehension", "Reading Instruction"]);

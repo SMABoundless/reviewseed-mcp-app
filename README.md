@@ -228,7 +228,7 @@ that renders the panel has no page, and CI runs it after the build.
 
 ```bash
 npm test            # type-check (tests included) + unit and integration tests, offline, a few seconds
-npm run test:live   # 6 smoke tests against the real PubMed, NLM, ERIC and ClinicalTrials.gov APIs
+npm run test:live   # 7 smoke tests against the real PubMed, NLM, ERIC, ClinicalTrials.gov and OpenAlex APIs
 ```
 
 `npm test` also runs on every push and pull request (see `.github/workflows/ci.yml`). Details are in [tests/README.md](tests/README.md).
