@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { efetchXml } from "../../server/pubmed.js";
 import { parseEricDoc } from "../../server/eric.js";
 import { parseCtStudy } from "../../server/trials.js";
+import { parsePmcJats, parsePmcSummaries, pmcRecords } from "../../server/pmc.js";
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "fixtures");
 const inputs = JSON.parse(fs.readFileSync(path.join(DIR, "parser-inputs.json"), "utf-8"));
@@ -20,12 +21,16 @@ const inputs = JSON.parse(fs.readFileSync(path.join(DIR, "parser-inputs.json"), 
 const originalFetch = globalThis.fetch;
 globalThis.fetch = (async () => new Response(inputs.efetchXml, { status: 200 })) as typeof fetch;
 const pubmed = await efetchXml(inputs.efetchPmids);
+// PubMed Central: the PubMed records its summaries point at, read the same way
+globalThis.fetch = (async () => new Response(inputs.pmcPubmedXml, { status: 200 })) as typeof fetch;
+const pmcPubmed = await efetchXml(inputs.pmcPubmedPmids);
 globalThis.fetch = originalFetch;
 
 const expected = {
   pubmed,
   eric: parseEricDoc(inputs.ericDoc),
   trials: parseCtStudy(inputs.ctStudy),
+  pmc: pmcRecords(inputs.pmcUids, parsePmcSummaries(inputs.pmcSummary), pmcPubmed, parsePmcJats(inputs.pmcJatsXml)),
 };
 
 const out = path.join(DIR, "parser-expected.json");

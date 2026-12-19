@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PUBMED_FIELDS } from "../../server/pubmed.js";
+import { PMC_COVERAGE_NOTE, PMC_FIELDS } from "../../server/pmc-syntax.js";
 import { ERIC_ADV_FIELDS } from "../../server/eric.js";
 import { CT_ADV_FIELDS } from "../../server/trials.js";
 import { FRAMEWORKS } from "../../server/query.js";
@@ -24,6 +25,11 @@ export const SHARED_SURFACE_PATH = path.join(HERE, "..", "fixtures", "shared-sur
 export function buildSharedSurface() {
   return {
     pubmedFields: PUBMED_FIELDS,
+    // PubMed Central's field list, and the one sentence that must travel with
+    // any PMC count: both apps show the same words about how little of PubMed
+    // it holds.
+    pmcFields: PMC_FIELDS,
+    pmcCoverageNote: PMC_COVERAGE_NOTE,
     ericAdvFields: ERIC_ADV_FIELDS,
     ctAdvFields: CT_ADV_FIELDS,
     frameworks: Object.fromEntries(Object.entries(FRAMEWORKS).map(([key, f]) => [key, {

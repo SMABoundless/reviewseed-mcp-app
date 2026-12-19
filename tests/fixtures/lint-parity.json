@@ -193,6 +193,85 @@
         { "rule": "limits-need-justification", "severity": "info", "domain": "limits" },
         { "rule": "stopword-in-phrase", "severity": "info", "domain": "text-word", "subject": "quality of life" }
       ]
+    },
+    {
+      "name": "pmc: a query from our own builders is clean, full text and id clause included",
+      "input": { "source": "pmc", "query": "((\"photovoice\"[body] OR \"community mapping\"[tiab]) OR \"Community-Based Participatory Research\"[MeSH Terms]) AND (13875383[uid] OR 43201880[pmid]) AND 2020:2024[dp]" },
+      "expected": []
+    },
+    {
+      "name": "pmc: PubMed tags it does not have are read as All Fields, one finding per tag",
+      "input": { "source": "pmc", "query": "\"photovoice\"[tiab] AND (\"review\"[pt] OR \"systematic\"[Publication Type]) AND \"asthma\"[ot]" },
+      "expected": [
+        { "rule": "pmc-field-tag", "severity": "warning", "domain": "syntax", "subject": "ot" },
+        { "rule": "pmc-field-tag", "severity": "warning", "domain": "syntax", "subject": "pt" },
+        { "rule": "pmc-field-tag", "severity": "warning", "domain": "syntax", "subject": "publication type" }
+      ]
+    },
+    {
+      "name": "pmc: [tw] is full text there, not PubMed's Text Word",
+      "input": { "source": "pmc", "query": "\"photovoice\"[tw]" },
+      "expected": [{ "rule": "pmc-field-tag", "severity": "warning", "domain": "syntax", "subject": "tw" }]
+    },
+    {
+      "name": "the same tags are PubMed's own and are not flagged there",
+      "input": { "source": "pubmed", "query": "\"photovoice\"[tiab] AND \"review\"[pt] AND \"asthma\"[tw]" },
+      "expected": []
+    },
+    {
+      "name": "pmc: a quoted phrase and a bare word with no tag are searched in reference lists",
+      "input": { "source": "pmc", "query": "(\"community mapping\" OR photovoice) AND \"asthma\"[tiab]" },
+      "expected": [{ "rule": "pmc-reference-lists", "severity": "warning", "domain": "text-word", "subject": "community mapping" }]
+    },
+    {
+      "name": "pmc: the All Fields tag is the same as no tag",
+      "input": { "source": "pmc", "query": "\"photovoice\"[all] AND \"asthma\"[tiab]" },
+      "expected": [{ "rule": "pmc-reference-lists", "severity": "warning", "domain": "text-word", "subject": "photovoice" }]
+    },
+    {
+      "name": "pmc: an unquoted phrase with a tag at its end is fielded as a whole",
+      "input": { "source": "pmc", "query": "heart attack[tiab] AND photovoic*[body]" },
+      "expected": []
+    },
+    {
+      "name": "pmc: the words AND and OR inside a tagged phrase do not split it",
+      "input": { "source": "pmc", "query": "\"research and development\"[tiab] OR \"black or white\"[body]" },
+      "expected": []
+    },
+    {
+      "name": "pmc expands a wildcard inside a phrase and keeps stopwords, so neither phrase note applies",
+      "input": { "source": "pmc", "query": "\"heart attack*\"[body] AND \"quality of life\"[tiab]" },
+      "expected": []
+    },
+    {
+      "name": "pmc: abstract-only is widened to tiab, as on PubMed",
+      "input": {
+        "source": "pmc",
+        "query": "\"gallstones\"[tiab]",
+        "pool": { "keywords": ["gallstones"], "mesh": ["Cholelithiasis"], "eric": [], "queries": [], "ericQueries": [], "ctQueries": [], "pmcQueries": [] },
+        "kwFields": { "gallstones": "ab" }
+      },
+      "expected": [{ "rule": "field-tag-widened", "severity": "warning", "domain": "text-word", "subject": "gallstones" }]
+    },
+    {
+      "name": "full text is a PubMed Central field: on PubMed the keyword is searched as tiab, and the user is told",
+      "input": {
+        "source": "pubmed",
+        "query": "\"gallstones\"[tiab] OR \"Cholelithiasis\"[MeSH Terms]",
+        "pool": { "keywords": ["gallstones"], "mesh": ["Cholelithiasis"], "eric": [], "queries": [], "ericQueries": [], "ctQueries": [], "pmcQueries": [] },
+        "kwFields": { "gallstones": "body" }
+      },
+      "expected": [{ "rule": "full-text-unavailable", "severity": "warning", "domain": "text-word", "subject": "gallstones" }]
+    },
+    {
+      "name": "a full-text keyword is fine on PubMed Central itself",
+      "input": {
+        "source": "pmc",
+        "query": "\"gallstones\"[body] OR \"Cholelithiasis\"[MeSH Terms]",
+        "pool": { "keywords": ["gallstones"], "mesh": ["Cholelithiasis"], "eric": [], "queries": [], "ericQueries": [], "ctQueries": [], "pmcQueries": [] },
+        "kwFields": { "gallstones": "body" }
+      },
+      "expected": []
     }
   ]
 }

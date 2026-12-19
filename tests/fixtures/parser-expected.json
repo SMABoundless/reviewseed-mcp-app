@@ -148,5 +148,75 @@
     "url": "https://clinicaltrials.gov/study/NCT01234567",
     "ctStatus": "Active, not recruiting",
     "hasResults": true
-  }
+  },
+  "pmc": [
+    {
+      "src": "pmc",
+      "pmid": "PMC13875383",
+      "doi": "10.1136/bmjph-2026-005208",
+      "title": "Creative data collection in a museum setting.",
+      "authors": [
+        "Beckett S",
+        "Kudrna L"
+      ],
+      "year": "2026",
+      "journal": "BMJ public health",
+      "keywords": [
+        "photovoice"
+      ],
+      "mesh": [
+        "Diet, Healthy",
+        "Humans"
+      ],
+      "eric": [],
+      "abstract": "A feasibility study.",
+      "pubtypes": [
+        "Journal Article",
+        "Retracted Publication"
+      ],
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13875383/",
+      "pubmedId": "43201880"
+    },
+    {
+      "src": "pmc",
+      "pmid": "PMC12701459",
+      "doi": "10.1093/pch/pxaf116.079",
+      "title": "79 Exploring Inuit youth experiences in an urban setting through photovoice.",
+      "authors": [
+        "One A",
+        "Two B",
+        "Three C",
+        "Four D"
+      ],
+      "year": "2025",
+      "journal": "Paediatrics & Child Health",
+      "keywords": [],
+      "mesh": [],
+      "eric": [],
+      "abstract": "First part. Second part.",
+      "pubtypes": [],
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12701459/"
+    },
+    {
+      "src": "pmc",
+      "pmid": "PMC13877317",
+      "doi": "10.18294/sc.2026.6232",
+      "title": "A record with a PMID that PubMed did not return.",
+      "authors": [],
+      "year": "2026",
+      "journal": "Salud Colect",
+      "keywords": [
+        "Plantas Medicinales",
+        "Salud Bucal",
+        "Medicinal Plants",
+        "Oral Health"
+      ],
+      "mesh": [],
+      "eric": [],
+      "abstract": "Las prácticas comunitarias permanecen escasamente comprendidas.",
+      "pubtypes": [],
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13877317/",
+      "pubmedId": "41000001"
+    }
+  ]
 }

@@ -29,7 +29,11 @@
     "It is the only thing on the record that says so, and both PubMed readers set",
     "it. A whole book holds its publisher where a journal would be (RIS PB, BibTeX",
     "publisher); a chapter holds its book there (RIS T2, BibTeX booktitle). Without",
-    "`kind` a PubMed record is a journal article, as before."
+    "`kind` a PubMed record is a journal article, as before.",
+    "",
+    "PubMed Central records (added 2026-12-18) are keyed by PMCID. The accession (AN) is the PMCID",
+    "and the database is named PubMed Central, so the pair reads correctly in a reference manager.",
+    "The CSV's LibKey link uses the PMID of the PubMed twin (`pubmedId`), since LibKey takes no PMCID."
   ],
   "version": 1,
   "records": {
@@ -122,6 +126,48 @@
       ],
       "mesh": [],
       "kind": "chapter"
+    },
+    "pmcWithPubmed": {
+      "src": "pmc",
+      "pmid": "PMC13875383",
+      "pubmedId": "43201880",
+      "doi": "10.1136/bmjph-2026-005208",
+      "title": "Creative data collection in a museum setting.",
+      "authors": [
+        "Beckett S",
+        "Kudrna L"
+      ],
+      "journal": "BMJ public health",
+      "year": "2026",
+      "abstract": "A feasibility study.",
+      "keywords": [
+        "photovoice"
+      ],
+      "mesh": [
+        "Diet, Healthy"
+      ],
+      "eric": [],
+      "pubtypes": [
+        "Journal Article"
+      ],
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13875383/"
+    },
+    "pmcAlone": {
+      "src": "pmc",
+      "pmid": "PMC12701459",
+      "doi": "10.1093/pch/pxaf116.079",
+      "title": "Exploring Inuit youth experiences through photovoice.",
+      "authors": [
+        "Doe J"
+      ],
+      "journal": "Paediatrics & Child Health",
+      "year": "2025",
+      "abstract": "",
+      "keywords": [],
+      "mesh": [],
+      "eric": [],
+      "pubtypes": [],
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12701459/"
     }
   },
   "risCases": [
@@ -179,6 +225,14 @@
       "name": "no records yields an empty file, not a stray newline",
       "records": [],
       "expected": ""
+    },
+    {
+      "name": "PubMed Central records: PMCID as the accession, PubMed Central as the database",
+      "records": [
+        "pmcWithPubmed",
+        "pmcAlone"
+      ],
+      "expected": "TY  - JOUR\r\nTI  - Creative data collection in a museum setting.\r\nAU  - Beckett S\r\nAU  - Kudrna L\r\nT2  - BMJ public health\r\nPY  - 2026\r\nAB  - A feasibility study.\r\nDO  - 10.1136/bmjph-2026-005208\r\nAN  - PMC13875383\r\nDB  - PubMed Central\r\nKW  - photovoice\r\nKW  - Diet, Healthy\r\nUR  - https://pmc.ncbi.nlm.nih.gov/articles/PMC13875383/\r\nER  - \r\n\r\nTY  - JOUR\r\nTI  - Exploring Inuit youth experiences through photovoice.\r\nAU  - Doe J\r\nT2  - Paediatrics & Child Health\r\nPY  - 2025\r\nDO  - 10.1093/pch/pxaf116.079\r\nAN  - PMC12701459\r\nDB  - PubMed Central\r\nUR  - https://pmc.ncbi.nlm.nih.gov/articles/PMC12701459/\r\nER  - \r\n"
     }
   ],
   "bibtexCases": [
@@ -214,6 +268,13 @@
       "name": "no records yields an empty file",
       "records": [],
       "expected": ""
+    },
+    {
+      "name": "a PubMed Central record: the key and the note carry the PMCID",
+      "records": [
+        "pmcAlone"
+      ],
+      "expected": "@article{doe2025-PMC12701459,\n  title = {{Exploring Inuit youth experiences through photovoice.}},\n  author = {Doe J},\n  journal = {Paediatrics \\& Child Health},\n  year = {2025},\n  doi = {10.1093/pch/pxaf116.079},\n  note = {Accession PMC12701459},\n  url = {https://pmc.ncbi.nlm.nih.gov/articles/PMC12701459/}\n}\n"
     }
   ],
   "csvCases": [
@@ -243,6 +304,14 @@
       "name": "no records still emits the header row",
       "records": [],
       "expected": "id,type,title,authors,journal,year,doi,keywords,url,libkey\r\n"
+    },
+    {
+      "name": "PubMed Central records: the LibKey link uses the PubMed twin's PMID, or the DOI without one",
+      "records": [
+        "pmcWithPubmed",
+        "pmcAlone"
+      ],
+      "expected": "id,type,title,authors,journal,year,doi,keywords,url,libkey\r\nPMC13875383,JOUR,Creative data collection in a museum setting.,Beckett S; Kudrna L,BMJ public health,2026,10.1136/bmjph-2026-005208,\"photovoice; Diet, Healthy\",https://pmc.ncbi.nlm.nih.gov/articles/PMC13875383/,https://libkey.io/43201880\r\nPMC12701459,JOUR,Exploring Inuit youth experiences through photovoice.,Doe J,Paediatrics & Child Health,2025,10.1093/pch/pxaf116.079,,https://pmc.ncbi.nlm.nih.gov/articles/PMC12701459/,https://libkey.io/10.1093/pch/pxaf116.079\r\n"
     }
   ],
   "cellCases": [

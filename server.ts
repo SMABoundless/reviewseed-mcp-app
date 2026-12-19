@@ -32,6 +32,9 @@ import { buildCrosswalkReport, crosswalkCandidates } from "./server/crosswalk.js
 import {
   PUBMED_FIELDS, pubmedAssembleTerm, pubmedAuthorSearch, pubmedLookup, pubmedSearch,
 } from "./server/pubmed.js";
+import {
+  PMC_COVERAGE_NOTE, PMC_FIELDS, pmcAssembleTerm, pmcAuthorSearch, pmcLookup, pmcSearch, pmcSearchUrl,
+} from "./server/pmc.js";
 import { buildBooleanQuery, buildFrameworkQuery, FRAMEWORKS, isFullyWrapped, matrixCellQuery, restrictToIds } from "./server/query.js";
 import type { Article, Source } from "./server/types.js";
 import { viewSettings, withViewSettings } from "./server/view-settings.js";
@@ -44,12 +47,30 @@ const DIST_DIR = import.meta.dirname.endsWith("dist")
 const RESOURCE_URI = "ui://reviewseed/mcp-app.html";
 const SERVER_VERSION = "2.0.0-beta.1";
 // Every tool only reads: none writes, deletes or sends anything anywhere. The
-// split is whether it reaches an outside API (PubMed, NLM, ERIC,
-// ClinicalTrials.gov) or works purely on what it was given.
+// split is whether it reaches an outside API (PubMed, PubMed Central, NLM,
+// ERIC, ClinicalTrials.gov) or works purely on what it was given.
 const READS_REMOTE = { readOnlyHint: true, openWorldHint: true } as const;
 const READS_LOCAL = { readOnlyHint: true, openWorldHint: false } as const;
-const SOURCES = ["pubmed", "eric", "trials"] as const;
-const SOURCE_LABEL: Record<Source, string> = { pubmed: "PubMed", eric: "ERIC", trials: "ClinicalTrials.gov" };
+const SOURCES = ["pubmed", "pmc", "eric", "trials"] as const;
+const SOURCE_LABEL: Record<Source, string> = { pubmed: "PubMed", pmc: "PubMed Central", eric: "ERIC", trials: "ClinicalTrials.gov" };
+const SOURCE_HINT = "Which database: pubmed, pmc (PubMed Central, the only one that searches full text), eric or trials (ClinicalTrials.gov)";
+
+/** One page of results from whichever source. ClinicalTrials.gov pages at its own fixed size. */
+const runSearch = (source: Source, query: string, page: number, pageSize: number) =>
+  source === "eric" ? ericSearch(query, page, pageSize)
+  : source === "trials" ? ctSearch(query, page)
+  : source === "pmc" ? pmcSearch(query, page, pageSize)
+  : pubmedSearch(query, page, pageSize);
+
+/**
+ * What must travel with any PubMed Central count or list: how little of
+ * PubMed it holds, and the same search on PMC's own site. Other sources pass
+ * through untouched.
+ */
+function withPmcNotes<R extends object>(source: Source, result: R, query?: string): R {
+  if (source !== "pmc") return result;
+  return { ...result, coverageNote: PMC_COVERAGE_NOTE, ...(query?.trim() ? { openInPmc: pmcSearchUrl(query) } : {}) };
+}
 
 const sourceEnum = z.enum(SOURCES);
 const poolSchema = z.object({
@@ -59,13 +80,16 @@ const poolSchema = z.object({
   queries: z.array(z.string()).default([]),
   ericQueries: z.array(z.string()).default([]),
   ctQueries: z.array(z.string()).default([]),
+  pmcQueries: z.array(z.string()).default([]).describe("PubMed Central advanced-search snippets; PubMed's go in `queries`, since PMC lacks several PubMed field tags"),
 });
-// One shared vocabulary of 4 field tags across all three sources — NOT a
+// One shared vocabulary of 5 field tags across all four sources — NOT a
 // per-source field list. Each adapter re-translates the same tag into its
-// own native syntax: pubmed emits "[tag]"; eric maps ti->title:/ab->description:/
+// own native syntax: pubmed and pmc emit "[tag]"; eric maps ti->title:/ab->description:/
 // all->bare/tiab->title+description OR; trials maps ti->AREA[BriefTitle],
 // anything else->bare (Essie's default search already spans title+summary+conditions).
-const KW_FIELD_TAGS = "tiab (title/abstract), ti (title only), ab (abstract only — searched as tiab on PubMed, which has no abstract-only field; no-op for trials), all (no field restriction)";
+// `body` is full text, which only pmc can search; the others fall back to tiab.
+const KW_FIELD_TAGS = "tiab (title/abstract), ti (title only), ab (abstract only — searched as tiab on PubMed and PubMed Central, which have no abstract-only field; no-op for trials), " +
+  "body (full text — PubMed Central only; searched as tiab elsewhere), all (no field restriction; on PubMed Central this also searches reference lists)";
 const kwFieldsSchema = z.record(z.string(), z.string()).default({});
 // A framework and the terms placed in its buckets. Tools that rebuild a query
 // from a pool take this so a multi-concept question keeps its structure (OR
@@ -120,7 +144,7 @@ export function createServer(): McpServer {
       title: "Open ReviewSeed",
       description:
         "Opens the ReviewSeed interface for building systematic review and scoping review search strings across " +
-        "PubMed, ClinicalTrials.gov, and ERIC. Use when the user wants to search one of these databases, explore " +
+        "PubMed, PubMed Central (full text), ClinicalTrials.gov, and ERIC. Use when the user wants to search one of these databases, explore " +
         "the MeSH or ERIC Thesaurus vocabulary (synonyms, scope notes, broader/narrower hierarchy), harvest MeSH " +
         "headings/keywords/descriptors from articles, or build a Boolean or framework-structured (PICO, PECO, " +
         "SPIDER, PCC, and 6 others) search string.",
@@ -137,7 +161,7 @@ export function createServer(): McpServer {
         text: [
           query
             ? `ReviewSeed is open, searching ${SOURCE_LABEL[source ?? "pubmed"]} for "${query}".`
-            : "ReviewSeed is open — three sources (PubMed, ClinicalTrials.gov, ERIC), a MeSH/ERIC vocabulary explorer, " +
+            : "ReviewSeed is open — four sources (PubMed, PubMed Central, ClinicalTrials.gov, ERIC), a MeSH/ERIC vocabulary explorer, " +
               "and ten search-strategy frameworks (PICO, PICOS, PECO, SPICE, CIMO, SPIDER, PICo, PCC, ECLIPSE, PIRD) " +
               "plus a Custom builder.",
           "",
@@ -163,12 +187,17 @@ export function createServer(): McpServer {
     "reviewseed_search",
     {
       title: "Search ReviewSeed",
-      description: "Search PubMed, ClinicalTrials.gov, or ERIC and return record metadata including MeSH headings/ERIC descriptors and keywords. Renders as an interactive result picker when the UI is available.",
+      description: "Search PubMed, PubMed Central, ClinicalTrials.gov, or ERIC and return record metadata including MeSH headings/ERIC descriptors and keywords. " +
+        "PubMed Central (source \"pmc\") is the only one that searches full text: tag a term [body] to find it anywhere in an article, [tiab] for title and abstract. " +
+        "Always give a PubMed Central term a field tag, since an untagged term is also searched in reference lists, and do not reuse PubMed's [pt], [ab] or [ot] there: " +
+        "PubMed Central reads a tag it does not have as All Fields without saying so (reviewseed_lint_query names them). " +
+        "A PubMed Central record's `pmid` is its PMCID; `pubmedId` holds its PMID when it is also in PubMed. Pass on `coverageNote` with any PubMed Central count. " +
+        "Renders as an interactive result picker when the UI is available.",
       inputSchema: z.object({
-        source: sourceEnum.describe("Which database to search"),
+        source: sourceEnum.describe(SOURCE_HINT),
         query: z.string().describe(
           "Search query, in the syntax of the chosen source. Trailing-* truncation (e.g. \"teen*\") is verified to " +
-          "expand correctly on PubMed and ERIC (Solr honors it). It does NOT work as truncation on ClinicalTrials.gov " +
+          "expand correctly on PubMed, PubMed Central and ERIC (Solr honors it). It does NOT work as truncation on ClinicalTrials.gov " +
           "— Essie's query.term treats \"*\" as a literal character, so a truncated term returns far FEWER matches " +
           "than the bare word (verified: \"diabet*\" → ~76 studies vs. \"diabetes\" → ~35,000). For Trials, search the " +
           "bare term instead of truncating.",
@@ -181,7 +210,9 @@ export function createServer(): McpServer {
           "descriptor/keyword exact match, or a whole word or phrase in the title, the abstract or an author " +
           "keyword) — instead of leaving you to cross-reference the full descriptor list by hand to see why it " +
           "matched. Give a truncated term with its asterisk (\"acceptab*\"), as it stands in the query: it is then " +
-          "credited to any word that begins with it, where the bare stem \"acceptab\" matches only that exact word.",
+          "credited to any word that begins with it, where the bare stem \"acceptab\" matches only that exact word. " +
+          "On PubMed Central a term searched in full text can match in the article body, which ReviewSeed does not read: " +
+          "an empty `matchedVia` there means the term is not in the title, abstract or indexing.",
         ),
         detail: detailSchema,
       }),
@@ -190,11 +221,9 @@ export function createServer(): McpServer {
     },
     async ({ source, query, page, pageSize, matchTerms, detail }) => {
       try {
-        const r = source === "eric" ? await ericSearch(query, page, pageSize)
-          : source === "trials" ? await ctSearch(query, page)
-          : await pubmedSearch(query, page, pageSize);
+        const r = await runSearch(source, query, page, pageSize);
         // matchedVia is computed on the full record (it reads the abstract), then trimmed.
-        return textResult(withDetail(withFlags({ ...r, articles: withMatchedVia(r.articles, matchTerms) }), detail));
+        return textResult(withPmcNotes(source, withDetail(withFlags({ ...r, articles: withMatchedVia(r.articles, matchTerms) }), detail), query));
       } catch (e) { return errorResult(e); }
     },
   );
@@ -205,7 +234,7 @@ export function createServer(): McpServer {
     "reviewseed_lookup",
     {
       title: "Look up ReviewSeed citations",
-      description: "Look up records by pasted text containing PMIDs/DOIs (PubMed), EJ/ED accession numbers (ERIC), or NCT ids (ClinicalTrials.gov); title text is a best-effort fallback for all three. When part of the list produced no record, the result carries `unmatched` — each entry is either `not-found` (an identifier the source has no record for) or `unrecognised` (no identifier this source accepts, and no title match) — plus `unmatchedSummary`. Pass those on: a reference list that silently comes back short is the failure this guards against. Renders as an interactive result picker when the UI is available.",
+      description: "Look up records by pasted text containing PMIDs/DOIs (PubMed), PMCIDs/PMIDs/DOIs (PubMed Central: an article it does not hold is reported as not found), EJ/ED accession numbers (ERIC), or NCT ids (ClinicalTrials.gov); title text is a best-effort fallback for all four. When part of the list produced no record, the result carries `unmatched` — each entry is either `not-found` (an identifier the source has no record for) or `unrecognised` (no identifier this source accepts, and no title match) — plus `unmatchedSummary`. Pass those on: a reference list that silently comes back short is the failure this guards against. Renders as an interactive result picker when the UI is available.",
       inputSchema: z.object({
         source: sourceEnum,
         text: z.string().describe("Pasted reference list"),
@@ -218,8 +247,9 @@ export function createServer(): McpServer {
       try {
         const r = source === "eric" ? await ericLookup(text)
           : source === "trials" ? await ctLookup(text)
+          : source === "pmc" ? await pmcLookup(text)
           : await pubmedLookup(text);
-        return textResult(withDetail(withFlags(r), detail));
+        return textResult(withPmcNotes(source, withDetail(withFlags(r), detail)));
       } catch (e) { return errorResult(e); }
     },
   );
@@ -242,7 +272,7 @@ export function createServer(): McpServer {
         "in the seeds' reference lists that have no PubMed record and so were never candidates; `snowball.notReturnedByPubmed` counts ranked " +
         "candidates PubMed returned no record for. Citation links come from OpenAlex, which is a day or so behind PubMed; only works with a " +
         "PubMed record are taken, so books, theses, preprints and journals PubMed does not index are left out. " +
-        "PubMed only: ERIC and ClinicalTrials.gov records cannot be snowballed. Renders as an interactive result picker when the UI is available.",
+        "PubMed only: ERIC and ClinicalTrials.gov records cannot be snowballed. For a PubMed Central record, pass its `pubmedId`. Renders as an interactive result picker when the UI is available.",
       inputSchema: z.object({
         pmids: z.array(z.string()).min(1).max(SNOWBALL_MAX_SEEDS).describe(`The seed records, as PMIDs (up to ${SNOWBALL_MAX_SEEDS})`),
         direction: z.enum(["both", "backward", "forward"]).default("both").describe("backward: what the seeds cite. forward: what cites the seeds."),
@@ -276,7 +306,7 @@ export function createServer(): McpServer {
         rows: z.array(z.object({
           field: z.string().describe("Field tag — call with an empty rows array first to see valid tags for this source"),
           value: z.string().describe(
-            "Trailing-* truncation works on PubMed/ERIC but not ClinicalTrials.gov (Essie treats \"*\" literally, " +
+            "Trailing-* truncation works on PubMed/PubMed Central/ERIC but not ClinicalTrials.gov (Essie treats \"*\" literally, " +
             "not as a wildcard) — see reviewseed_search's query description for the verified counts.",
           ),
           op: z.enum(["AND", "OR", "NOT"]).optional().describe("Operator joining this row to the previous one; ignored on the first row"),
@@ -291,19 +321,17 @@ export function createServer(): McpServer {
     async ({ source, rows, run, page, detail }) => {
       try {
         if (!rows.length) {
-          const fields = source === "eric" ? ERIC_ADV_FIELDS : source === "trials" ? CT_ADV_FIELDS : PUBMED_FIELDS;
-          return textResult({ fields, message: `Pass rows:[{field,value}] using one of these field tags for ${SOURCE_LABEL[source]}.` });
+          const fields = source === "eric" ? ERIC_ADV_FIELDS : source === "trials" ? CT_ADV_FIELDS : source === "pmc" ? PMC_FIELDS : PUBMED_FIELDS;
+          return textResult(withPmcNotes(source, { fields, message: `Pass rows:[{field,value}] using one of these field tags for ${SOURCE_LABEL[source]}.` }));
         }
-        const assemble = source === "eric" ? ericAssembleTerm : source === "trials" ? ctAssembleTerm : pubmedAssembleTerm;
+        const assemble = source === "eric" ? ericAssembleTerm : source === "trials" ? ctAssembleTerm : source === "pmc" ? pmcAssembleTerm : pubmedAssembleTerm;
         const query = rows.map((r, i) => {
           const snippet = assemble(r.field, r.value);
           return i === 0 ? snippet : `${r.op ?? "AND"} ${snippet}`;
         }).join(" ");
-        if (!run) return textResult({ query });
-        const results = source === "eric" ? await ericSearch(query, page, 10)
-          : source === "trials" ? await ctSearch(query, page)
-          : await pubmedSearch(query, page, 10);
-        return textResult(withDetail(withFlags({ query, ...results }), detail));
+        if (!run) return textResult(withPmcNotes(source, { query }, query));
+        const results = await runSearch(source, query, page, 10);
+        return textResult(withPmcNotes(source, withDetail(withFlags({ query, ...results }), detail), query));
       } catch (e) { return errorResult(e); }
     },
   );
@@ -398,8 +426,9 @@ export function createServer(): McpServer {
       try {
         const r = source === "eric" ? await ericAuthorSearch(name, page, 10)
           : source === "trials" ? await ctAuthorSearch(name)
+          : source === "pmc" ? await pmcAuthorSearch(name, page, 10)
           : await pubmedAuthorSearch(name, page, 10);
-        return textResult(withDetail(withFlags(r), detail));
+        return textResult(withPmcNotes(source, withDetail(withFlags(r), detail)));
       } catch (e) { return errorResult(e); }
     },
   );
@@ -414,8 +443,9 @@ export function createServer(): McpServer {
         "(from the source's own count, not sampled) plus which ids in a top-ranked sample are unique to that variant. " +
         "The uniqueness comparison is a SAMPLE of top matches, not a full-corpus diff — two variants with identical " +
         "totals can still sample as 100% unique to each other if they're retrieving different (equally-sized) result " +
-        "sets. ClinicalTrials.gov always samples exactly 10 per variant (its API's fixed page size); PubMed/ERIC honor " +
-        "sampleSize up to 50.",
+        "sets. ClinicalTrials.gov always samples exactly 10 per variant (its API's fixed page size); PubMed/PubMed Central/ERIC honor " +
+        "sampleSize up to 50. All variants run against ONE source: this does not compare a PubMed query with a PubMed Central one. " +
+        "For PubMed Central the ladder has a full-text rung in place of the all-fields one.",
       inputSchema: z.object({
         source: sourceEnum,
         queries: z.array(z.object({
@@ -470,9 +500,7 @@ export function createServer(): McpServer {
       const results: Array<{ label: string; query: string; total: number; error?: string; ids: string[] }> = [];
       for (const q of queries) {
         try {
-          const r = source === "eric" ? await ericSearch(q.query, 1, sampleSize)
-            : source === "trials" ? await ctSearch(q.query, 1)
-            : await pubmedSearch(q.query, 1, sampleSize);
+          const r = await runSearch(source, q.query, 1, sampleSize);
           results.push({ label: q.label, query: q.query, total: r.total, error: r.error, ids: r.articles.map(a => a.pmid) });
         } catch (e) {
           results.push({ label: q.label, query: q.query, total: 0, error: e instanceof Error ? e.message : String(e), ids: [] });
@@ -488,7 +516,7 @@ export function createServer(): McpServer {
         uniqueToThisVariant: r.ids.filter(id => !idSets.some((s, j) => j !== i && s.has(id))),
         ...(rungNotes[r.label] ? { caution: rungNotes[r.label] } : {}),
       }));
-      return textResult(skipped.length ? { comparison, skipped } : { comparison });
+      return textResult(withPmcNotes(source, skipped.length ? { comparison, skipped } : { comparison }));
     },
   );
 
@@ -498,8 +526,8 @@ export function createServer(): McpServer {
     {
       description:
         "Assemble a Boolean or framework-structured (PICO, PECO, SPIDER, PCC, ...) search string from a curated term " +
-        "pool, in the target source's own syntax (PubMed bracket tags, ERIC field prefixes, or ClinicalTrials.gov " +
-        "AREA[...] operators). Boolean mode treats the whole pool as ONE concept: keywords, headings and " +
+        "pool, in the target source's own syntax (PubMed and PubMed Central bracket tags, ERIC field prefixes, or ClinicalTrials.gov " +
+        "AREA[...] operators). For PubMed Central, set a keyword's field to `body` in `kwFields` to search it in full text; the default stays title/abstract. Boolean mode treats the whole pool as ONE concept: keywords, headings and " +
         "snippets are OR'd together by default, because a record matching either the free text or the heading belongs " +
         "in the set. For a question with several concepts (population, intervention, ...) use mode \"framework\", " +
         "which ORs within each bucket and ANDs the buckets. Call with mode \"framework\" and no `framework.key` to list the ten available frameworks. " +
@@ -508,8 +536,8 @@ export function createServer(): McpServer {
         source: sourceEnum,
         pool: poolSchema,
         kwFields: kwFieldsSchema.describe(
-          `Per-keyword field tag; defaults to tiab. Same 4 tags for every source — ${KW_FIELD_TAGS} — ` +
-          "each source re-translates them into its own native syntax (PubMed bracket tags, ERIC field prefixes, or ClinicalTrials.gov AREA[...] operators). Not ERIC's or Trials' own field names.",
+          `Per-keyword field tag; defaults to tiab. Same 5 tags for every source — ${KW_FIELD_TAGS} — ` +
+          "each source re-translates them into its own native syntax (PubMed and PubMed Central bracket tags, ERIC field prefixes, or ClinicalTrials.gov AREA[...] operators). Not ERIC's or Trials' own field names.",
         ),
         mode: z.enum(["boolean", "framework"]).default("boolean"),
         booleanOpts: z.object({
@@ -534,7 +562,7 @@ export function createServer(): McpServer {
         const query = mode === "framework"
           ? buildFrameworkQuery(framework!.key, framework!.buckets, pool, kwFields, source)
           : buildBooleanQuery(pool, kwFields, booleanOpts, source);
-        return textResult({ query });
+        return textResult(withPmcNotes(source, { query }, query));
       } catch (e) { return errorResult(e); }
     },
   );
@@ -687,7 +715,7 @@ export function createServer(): McpServer {
           ids: z.array(z.string()).default([]),
           from: z.enum(["seed", "vocab", "synonym", "advanced", "facet", "hedge", "manual"]),
         }))).default({}).describe(
-          "Pool key -> term -> { ids, from }. `ids` are the record ids (PMID / ERIC accession / NCT id) the term came " +
+          "Pool key -> term -> { ids, from }. `ids` are the record ids (PMID / PMCID / ERIC accession / NCT id) the term came " +
           "from; `from` is how it entered the pool: seed (harvested from a record), vocab (vocabulary explorer), synonym " +
           "(entry term / Use-For), advanced, hedge (published filter), manual (typed by the searcher).",
         ),
@@ -760,7 +788,8 @@ export function createServer(): McpServer {
         "List published methodological search filters — 'hedges' — for a source, or attach one to a query. Covers the " +
         "Cochrane randomised-trial filter in both published versions (sensitivity-maximising for a full systematic " +
         "review; sensitivity- and precision-maximising for a smaller set), NLM's systematic-review publication type, human/animal " +
-        "scoping, ERIC peer-review and education-level limits, and ClinicalTrials.gov study type. EVERY entry carries its " +
+        "scoping, ERIC peer-review and education-level limits, and ClinicalTrials.gov study type. None is offered for PubMed Central: " +
+        "the PubMed filters rest on publication-type tags it does not have, and none has been validated there. EVERY entry carries its " +
         "publisher, a citation, its sensitivity/precision trade-off, and a `validated` flag that is FALSE for convenience " +
         "clusters nobody has measured — pass that flag on to the user rather than presenting all filters as equivalent. " +
         "These strings are point-in-time transcriptions (verified dates are in `caveat`); always surface `caveat` telling the user to " +
@@ -780,11 +809,20 @@ export function createServer(): McpServer {
         if (apply) {
           const h = getHedge(apply.hedgeId);
           if (!h) return errorResult(new Error(`Unknown filter "${apply.hedgeId}". Call without \`apply\` to list the catalogue.`));
+          if (source === "pmc") return errorResult(new Error(`"${h.id}" is a ${SOURCE_LABEL[h.source]} filter and is not applied to a PubMed Central query: PubMed Central lacks the tags these filters use.`));
           return textResult({
             hedge: h,
             query: applyHedge(apply.query, h),
             caveat: HEDGE_CAVEAT,
             ...(h.validated ? {} : { warning: "This filter is NOT validated — no published performance data. Say so when you report it." }),
+          });
+        }
+        if (source === "pmc") {
+          return textResult({
+            caveat: HEDGE_CAVEAT, hedges: [],
+            note: "No published filter is offered for PubMed Central. The PubMed filters rest on publication-type and subset tags " +
+              "that PubMed Central does not have (it reads them as All Fields), and none has been validated against it. " +
+              "Apply study-design limits in PubMed, or at screening.",
           });
         }
         return textResult({ caveat: HEDGE_CAVEAT, hedges: source ? hedgesFor(source) : HEDGES });
@@ -801,6 +839,8 @@ export function createServer(): McpServer {
         "domains (translation, operators, subject headings, text words, syntax, limits). Catches things that break or " +
         "silently mis-run a search — unbalanced parentheses or quotes, a dangling operator, truncation inside a quoted " +
         "phrase, a field tag that does nothing on the chosen source — plus judgement notes like headings-without-keywords. " +
+        "For PubMed Central it also names PubMed tags that PubMed Central reads as All Fields ([pt], [ab], [ot] and others), [tw], which means full text there, " +
+        "and terms with no field tag, which are searched in reference lists too. " +
         "Offline and deterministic. It also returns `notChecked`: what it deliberately does NOT assess, including whether " +
         "a heading is already covered by exploding a broader one (needs the hierarchy) and whether a limit is justified " +
         "(needs you). Severity means something: `error` = cannot run as written, `warning` = will run but not as intended, " +
@@ -855,9 +895,7 @@ export function createServer(): McpServer {
           for (let j = i; j < concepts.length; j++) {
             const q = matrixCellQuery(source, concepts[i], concepts[j], kwFields);
             try {
-              const r = source === "eric" ? await ericSearch(q, 1, 1)
-                : source === "trials" ? await ctSearch(q, 1)
-                : await pubmedSearch(q, 1, 1);
+              const r = await runSearch(source, q, 1, 1);
               cells[`${i}:${j}`] = r.total;
               cells[`${j}:${i}`] = r.total;
               searches++;
@@ -868,14 +906,14 @@ export function createServer(): McpServer {
           }
         }
         const values = Object.values(cells).filter((v): v is number => typeof v === "number");
-        return textResult({
+        return textResult(withPmcNotes(source, {
           concepts, cells, zeros,
           max: values.length ? Math.max(...values) : 0,
           searchesRun: searches,
           failed,
           note: "Cells count records matching BOTH concepts. Read the zeros: each is either a genuine gap in " +
                 "the literature or a vocabulary mismatch. Only the upper triangle was queried; the grid is symmetric.",
-        });
+        }));
       } catch (e) { return errorResult(e); }
     },
   );
@@ -886,7 +924,7 @@ export function createServer(): McpServer {
     {
       description:
         "Relative-recall check: does a search string actually retrieve the records it was built from? Give it the " +
-        "query and the seed record ids (PMIDs, ERIC accessions, or NCT ids) and it reports which seeds the query " +
+        "query and the seed record ids (PMIDs, ERIC accessions, or NCT ids; for PubMed Central, PMCIDs or PMIDs) and it reports which seeds the query " +
         "finds and which it MISSES — the standard known-item test for a systematic-review search. Optionally pass " +
         "`pool` and `kwFields` to also get leave-one-out term criticality: each term is dropped in turn and the " +
         "check re-run, showing which terms are load-bearing for recall and which can be pruned without losing a " +
@@ -896,7 +934,7 @@ export function createServer(): McpServer {
         source: sourceEnum,
         query: z.string().describe("The assembled search string to test"),
         seedIds: z.array(z.string()).min(1).max(50)
-          .describe("Record ids the query SHOULD retrieve — PMIDs, ERIC accessions (EJ…/ED…), or NCT ids"),
+          .describe("Record ids the query SHOULD retrieve — PMIDs, ERIC accessions (EJ…/ED…), or NCT ids. For PubMed Central, PMCIDs (PMC…) or PMIDs: a PMID whose article PubMed Central does not hold counts as missed"),
         pool: poolSchema.optional().describe("Pass the term pool to also run leave-one-out term criticality"),
         kwFields: kwFieldsSchema,
         framework: frameworkSpecSchema.optional()
@@ -914,11 +952,11 @@ export function createServer(): McpServer {
         const retrieved = async (q: string): Promise<string[]> => {
           const restricted = restrictToIds(source, q, seedIds);
           if (!restricted) return [];
-          const r = source === "eric" ? await ericSearch(restricted, 1, Math.min(seedIds.length, 50))
-            : source === "trials" ? await ctSearch(restricted, 1)
-            : await pubmedSearch(restricted, 1, Math.min(seedIds.length, 50));
-          const found = new Set(r.articles.map(a => a.pmid));
-          return seedIds.filter(id => found.has(id));
+          const r = await runSearch(source, restricted, 1, Math.min(seedIds.length, 50));
+          // A PubMed Central seed may be given as a PMCID or as a PMID; a
+          // record answers to both.
+          const found = new Set(r.articles.flatMap(a => [a.pmid.toUpperCase(), ...(a.pubmedId ? [a.pubmedId] : [])]));
+          return seedIds.filter(id => found.has(id.trim().toUpperCase()));
         };
 
         const hits = await retrieved(query);
@@ -936,7 +974,7 @@ export function createServer(): McpServer {
             : `${missed.length} of ${seedIds.length} seed records are NOT retrieved. Inspect each: the record may lack the pooled terms, may not be indexed yet, or the query may be too narrow.`,
         };
 
-        if (!leaveOneOut || !pool) return textResult(base);
+        if (!leaveOneOut || !pool) return textResult(withPmcNotes(source, base));
 
         // Leave-one-out: drop each term, rebuild, re-check. Sequential —
         // concurrent bursts against NCBI measurably increase 429s.
@@ -1001,7 +1039,7 @@ export function createServer(): McpServer {
           });
         }
         const tested = criticality.filter(c => c.critical !== null).length;
-        return textResult({
+        return textResult(withPmcNotes(source, {
           ...base,
           criticality,
           prunable: criticality.filter(c => c.critical === false).map(c => c.term),
@@ -1017,7 +1055,7 @@ export function createServer(): McpServer {
             },
           }),
           searchesRun: 1 + (sameAsQuery || !rebuilt.trim() ? 0 : 1) + tested,
-        });
+        }));
       } catch (e) { return errorResult(e); }
     },
   );

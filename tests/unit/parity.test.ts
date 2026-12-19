@@ -36,9 +36,9 @@ for (const c of (fixtures as any).idClauseCases ?? []) {
   });
 }
 
-test("id-clause fixtures cover all three sources", () => {
+test("id-clause fixtures cover all four sources", () => {
   const sources = new Set(((fixtures as any).idClauseCases ?? []).map((c: any) => c.source));
-  assert.deepEqual([...sources].sort(), ["eric", "pubmed", "trials"]);
+  assert.deepEqual([...sources].sort(), ["eric", "pmc", "pubmed", "trials"]);
 });
 
 // ── Evidence gap map cells ──────────────────────────────────────────────────

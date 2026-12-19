@@ -20,7 +20,9 @@ const limit = createLimiter(paceMs(NCBI_API_KEY ? 110 : 350));
 // several rapid tool calls in one session), not a sign anything is broken.
 // One retry with a short backoff clears the vast majority of these — verified
 // live: a solo sequential run still hit one 429 in 10 calls with no retry.
-async function ncbiFetch(url: string, attempt = 0): Promise<Response> {
+// Exported for the PubMed Central adapter, which talks to the same service
+// under the same cap: one limiter for both, or the two together would exceed it.
+export async function ncbiFetch(url: string, attempt = 0): Promise<Response> {
   await limit();
   const sep = url.includes("?") ? "&" : "?";
   let r: Response;
@@ -47,8 +49,10 @@ async function ncbiFetch(url: string, attempt = 0): Promise<Response> {
 
 const stripTags = (s: string) => (s || "").replace(/<[^>]+>/g, "");
 
-async function esearch(term: string, retstart = 0, retmax = 10): Promise<{ ids: string[]; total: number; error?: string }> {
-  const params = `db=pubmed&retmode=json&retmax=${retmax}&retstart=${retstart}&term=${encodeURIComponent(term)}&sort=relevance`;
+export const NCBI_BASE = PUBMED_BASE;
+
+export async function esearch(term: string, retstart = 0, retmax = 10, db: "pubmed" | "pmc" = "pubmed"): Promise<{ ids: string[]; total: number; error?: string }> {
+  const params = `db=${db}&retmode=json&retmax=${retmax}&retstart=${retstart}&term=${encodeURIComponent(term)}&sort=relevance`;
   const r = await ncbiFetch(`${PUBMED_BASE}/esearch.fcgi?${params}`);
   if (!r.ok) throw new Error(`esearch HTTP ${r.status}`);
   // NCBI sometimes returns a 200 with an ERROR string containing a literal

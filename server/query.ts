@@ -1,4 +1,5 @@
 import { ericDescTerm, ericKwTerm } from "./eric.js";
+import { pmcKwTerm } from "./pmc-syntax.js";
 import { ctKwTerm, ctMeshTerm } from "./trials.js";
 import type { Source } from "./types.js";
 
@@ -9,14 +10,25 @@ export interface Pool {
   queries: string[];    // assembled PubMed advanced-search snippets
   ericQueries: string[]; // assembled ERIC advanced-search snippets
   ctQueries: string[];   // assembled ClinicalTrials.gov advanced-search snippets
+  // Assembled PubMed Central advanced-search snippets. Kept apart from
+  // `queries`: PMC reads several PubMed tags ([pt], [ot]) as All Fields, so a
+  // PubMed snippet is not a PMC snippet. Optional so that a pool saved before
+  // PMC was a source still builds.
+  pmcQueries?: string[];
 }
 
-export type KwFields = Record<string, string>; // term -> PubMed field tag (tiab/ti/ab/all)
+export type KwFields = Record<string, string>; // term -> field tag (tiab/ti/ab/all, and body = full text, which only PMC can search)
+
+/** The advanced-search snippets that belong to a source. */
+export function sourceQueries(pool: Pool, target: Source): string[] {
+  return (target === "eric" ? pool.ericQueries : target === "trials" ? pool.ctQueries : target === "pmc" ? pool.pmcQueries : pool.queries) ?? [];
+}
 
 function kwTerm(term: string, kwFields: KwFields, target: Source): string {
   const tag = kwFields[term] ?? "tiab";
   if (target === "eric") return ericKwTerm(term, tag);
   if (target === "trials") return ctKwTerm(term, tag);
+  if (target === "pmc") return pmcKwTerm(term, tag);
   return `"${term}"[${pubmedKwTag(tag)}]`;
 }
 
@@ -24,14 +36,19 @@ function kwTerm(term: string, kwFields: KwFields, target: Source): string {
 // (esearch querytranslation, checked 2026-12-01), which BROADENS a term the
 // user meant to narrow. The closest real field is Title/Abstract, so `ab` is
 // emitted as [tiab]; lintQuery's `field-tag-widened` rule tells the user.
+//
+// `body` is the full-text tag, which only PubMed Central can search. PubMed
+// holds no full text, so a keyword marked full text is searched there as
+// [tiab]; lintQuery's `full-text-unavailable` rule tells the user.
 // SHARED LOGIC (twin: index.html's page-global pubmedKwTag).
 export function pubmedKwTag(tag: string): string {
-  return tag === "ab" ? "tiab" : tag;
+  return tag === "ab" || tag === "body" ? "tiab" : tag;
 }
 
 function vocabTerm(term: string, target: Source): string {
   if (target === "eric") return ericDescTerm(term);
   if (target === "trials") return ctMeshTerm(term);
+  // PubMed and PubMed Central share MeSH and the tag for it
   return `"${term}"[MeSH Terms]`;
 }
 
@@ -64,13 +81,13 @@ export function buildBooleanQuery(
     const inner = pool.keywords.map(t => kwTerm(t, kwFields, target)).join(` ${kwOp} `);
     parts.push(pool.keywords.length > 1 ? `(${inner})` : inner);
   }
-  // MeSH is shared by PubMed and ClinicalTrials.gov; ERIC has its own descriptor pool.
+  // MeSH is shared by PubMed, PubMed Central and ClinicalTrials.gov; ERIC has its own descriptor pool.
   const vocab = target === "eric" ? pool.eric : pool.mesh;
   if (vocab.length) {
     const inner = vocab.map(t => vocabTerm(t, target)).join(` ${vocabOp} `);
     parts.push(vocab.length > 1 ? `(${inner})` : inner);
   }
-  const queries = target === "eric" ? pool.ericQueries : target === "trials" ? pool.ctQueries : pool.queries;
+  const queries = sourceQueries(pool, target);
   // Advanced-search snippets may contain their own AND/OR/NOT — always
   // parenthesize so the join operator can't rebind them. Skip the wrap only
   // when a single snippet is the entire query (nothing to protect against),
@@ -132,7 +149,7 @@ export function buildFrameworkQuery(
   target: Source,
 ): string {
   const defs = frameworkBucketDefs(frameworkKey, buckets);
-  const activeQueries = target === "eric" ? pool.ericQueries : target === "trials" ? pool.ctQueries : pool.queries;
+  const activeQueries = sourceQueries(pool, target);
   const vocabPool = target === "eric" ? pool.eric : pool.mesh;
 
   return defs.map(b => {
@@ -175,7 +192,7 @@ export function activeConcepts(
   target: Source,
 ): Array<{ key: string; label: string; terms: string[] }> {
   const defs = frameworkBucketDefs(framework.key, framework.buckets);
-  const queries = target === "eric" ? pool.ericQueries : target === "trials" ? pool.ctQueries : pool.queries;
+  const queries = sourceQueries(pool, target);
   const vocab = target === "eric" ? pool.eric : pool.mesh;
   const live = new Set([...(pool.keywords ?? []), ...(vocab ?? []), ...(queries ?? [])]);
   return defs
@@ -197,6 +214,11 @@ export function activeConcepts(
 //   PubMed  (Q) AND (123[uid] OR 456[uid])
 //   ERIC    (Q) AND (id:EJ123 OR id:EJ456)
 //   Trials  (Q) AND AREA[NCTId](NCT123 OR NCT456)
+// and for PubMed Central on 2026-12-18, the same way:
+//   PMC     (Q) AND (123[uid] OR 456[pmid])
+// A PMC record's own number is its PMCID without the letters: PMC123 is
+// 123[uid], and PMC123[uid] finds nothing. A bare number is taken as a PMID,
+// which PMC matches with [pmid], so seeds can be given either way.
 // Getting this wrong doesn't error — it reports 0% recall, which reads as a
 // catastrophically broken search rather than a broken clause. Hence the
 // fixtures and the live check.
@@ -205,6 +227,7 @@ export function idClause(source: Source, ids: string[]): string {
   if (!clean.length) return "";
   if (source === "eric")   return `(${clean.map(id => `id:${id}`).join(" OR ")})`;
   if (source === "trials") return `AREA[NCTId](${clean.join(" OR ")})`;
+  if (source === "pmc") return `(${clean.map(id => /^pmc\d+$/i.test(id) ? `${id.slice(3)}[uid]` : `${id}[pmid]`).join(" OR ")})`;
   return `(${clean.map(id => `${id}[uid]`).join(" OR ")})`;
 }
 

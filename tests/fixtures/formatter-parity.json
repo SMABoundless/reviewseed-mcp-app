@@ -10,7 +10,11 @@
     "  - Website: the same-named page globals in index.html, via page.evaluate",
     "",
     "`fn` names are identical in both repos, so each runner can dispatch by name.",
-    "`args` are passed positionally."
+    "`args` are passed positionally.",
+    "",
+    "The PubMed Central formatters (pmc*) were added 2026-12-18. PMC never gets an untagged term:",
+    "one is searched in All Fields, which there includes reference lists. A date range goes",
+    "unquoted, because PMC finds nothing for a quoted one."
   ],
   "version": 1,
   "cases": [
@@ -40,6 +44,24 @@
     { "fn": "ctAssembleTerm", "args": ["ConditionSearch", "asthma"], "expected": "AREA[ConditionSearch]asthma" },
     { "fn": "ctAssembleTerm", "args": ["ConditionSearch", "heart failure"], "expected": "AREA[ConditionSearch]\"heart failure\"" },
     { "fn": "ctAssembleTerm", "args": ["Phase", "PHASE3"], "expected": "AREA[Phase]PHASE3" },
-    { "fn": "ctAssembleTerm", "args": ["BriefTitle", "\"already quoted\""], "expected": "AREA[BriefTitle]\"already quoted\"" }
+    { "fn": "ctAssembleTerm", "args": ["BriefTitle", "\"already quoted\""], "expected": "AREA[BriefTitle]\"already quoted\"" },
+
+    { "fn": "pmcKwTerm", "args": ["photovoice", "tiab"], "expected": "\"photovoice\"[tiab]" },
+    { "fn": "pmcKwTerm", "args": ["photovoice", "ti"], "expected": "\"photovoice\"[ti]" },
+    { "fn": "pmcKwTerm", "args": ["photovoice", "ab"], "expected": "\"photovoice\"[tiab]" },
+    { "fn": "pmcKwTerm", "args": ["photovoice", "body"], "expected": "\"photovoice\"[body]" },
+    { "fn": "pmcKwTerm", "args": ["photovoice", "all"], "expected": "\"photovoice\"[all]" },
+    { "fn": "pmcKwTerm", "args": ["community mapping", "body"], "expected": "\"community mapping\"[body]" },
+
+    { "fn": "pmcAssembleTerm", "args": ["body", "photovoice"], "expected": "\"photovoice\"[body]" },
+    { "fn": "pmcAssembleTerm", "args": ["all", "photovoice"], "expected": "\"photovoice\"[all]" },
+    { "fn": "pmcAssembleTerm", "args": ["section title", "data analysis"], "expected": "\"data analysis\"[section title]" },
+    { "fn": "pmcAssembleTerm", "args": ["ti", "\"already quoted\""], "expected": "\"already quoted\"[ti]" },
+    { "fn": "pmcAssembleTerm", "args": ["filter", "  open access  "], "expected": "\"open access\"[filter]" },
+    { "fn": "pmcAssembleTerm", "args": ["dp", "2020"], "expected": "\"2020\"[dp]" },
+    { "fn": "pmcAssembleTerm", "args": ["dp", "2020:2024"], "expected": "2020:2024[dp]" },
+    { "fn": "pmcAssembleTerm", "args": ["pmclivedate", "2026/11/01 : 2026/12/17"], "expected": "2026/11/01:2026/12/17[pmclivedate]" },
+
+    { "fn": "pmcSearchUrl", "args": ["\"photovoice\"[body]\nAND \"Asthma\"[MeSH Terms]"], "expected": "https://pmc.ncbi.nlm.nih.gov/search/?term=%22photovoice%22%5Bbody%5D%20AND%20%22Asthma%22%5BMeSH%20Terms%5D" }
   ]
 }

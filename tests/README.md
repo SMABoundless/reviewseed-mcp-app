@@ -6,7 +6,7 @@ npm run test:live     # hits the real APIs — run before releases / when upstre
 npm run snapshot      # regenerate the generated fixtures after changing shared config/parsers
 ```
 
-`npm test` typechecks the app and these tests (`npm run typecheck:test` does that step alone), then runs the unit + integration suites (610 tests, ~1.7s, no network).
+`npm test` typechecks the app and these tests (`npm run typecheck:test` does that step alone), then runs the unit + integration suites (679 tests, a few seconds, no network).
 
 ## Layout
 
@@ -19,7 +19,7 @@ npm run snapshot      # regenerate the generated fixtures after changing shared 
 | `unit/parser-parity.test.ts` | **Cross-repo** — upstream-response parsers, including PubMed's book and chapter records | none |
 | `unit/protocol.test.ts` | **Cross-repo** — the Search Protocol object (reporting foundation) | none |
 | `unit/term-yield.test.ts` | **Cross-repo** — the term-yield analysis over a protocol object | none |
-| `unit/lint-parity.test.ts` | **Cross-repo** — the 13 lint rules + PRESS domain mapping | none |
+| `unit/lint-parity.test.ts` | **Cross-repo** — the 19 lint rules + PRESS domain mapping | none |
 | `unit/hedge-parity.test.ts` | **Cross-repo** — methodological filters: how they attach, and that provenance is present | none |
 | `unit/receipt-parity.test.ts` | **Cross-repo** — receipt fingerprints and the re-run diff, incl. the refusal to compare different strategies | none |
 | `unit/export-parity.test.ts` | **Cross-repo** — RIS/BibTeX/CSV bytes, TeX escaping, dedup, PRISMA counts | none |
