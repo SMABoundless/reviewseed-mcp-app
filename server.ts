@@ -35,7 +35,9 @@ import {
 import {
   PMC_COVERAGE_NOTE, PMC_FIELDS, pmcAssembleTerm, pmcAuthorSearch, pmcLookup, pmcSearch, pmcSearchUrl,
 } from "./server/pmc.js";
-import { buildBooleanQuery, buildFrameworkQuery, FRAMEWORKS, isFullyWrapped, matrixCellQuery, restrictToIds } from "./server/query.js";
+import { buildBooleanQuery, buildFrameworkQuery, FRAMEWORKS, isFullyWrapped, matrixCellQuery, restrictToIds, sourceQueries } from "./server/query.js";
+import { fullTextCautions, fullTextFields, fullTextMethods, fullTextSummary, type FullTextFacts } from "./server/full-text.js";
+import { compareFullText, fullTextPage, HistoryExpired, type FullTextComparison } from "./server/full-text-run.js";
 import type { Article, Source } from "./server/types.js";
 import { viewSettings, withViewSettings } from "./server/view-settings.js";
 import { INSTRUCTIONS } from "./server/instructions.js";
@@ -1056,6 +1058,119 @@ export function createServer(): McpServer {
           }),
           searchesRun: 1 + (sameAsQuery || !rebuilt.trim() ? 0 : 1) + tested,
         }));
+      } catch (e) { return errorResult(e); }
+    },
+  );
+
+  // ── What full text adds ─────────────────────────────────────────────────────
+  // A comparison is kept for half an hour, so that paging through its records,
+  // or the panel fetching them all for an export, does not run it again. NCBI
+  // holds the result sets for a limited time of its own; when it has let one
+  // go, the comparison is run afresh, once.
+  const FULL_TEXT_TTL_MS = 30 * 60 * 1000;
+  const fullTextCache = new Map<string, { at: number; result: FullTextComparison }>();
+  const fullTextComparison = async (pubmedQuery: string, pmcQuery: string, fresh = false): Promise<FullTextComparison> => {
+    const key = JSON.stringify([pubmedQuery, pmcQuery]);
+    const hit = fullTextCache.get(key);
+    if (!fresh && hit && Date.now() - hit.at < FULL_TEXT_TTL_MS) return hit.result;
+    const result = await compareFullText(pubmedQuery, pmcQuery);
+    fullTextCache.delete(key);
+    fullTextCache.set(key, { at: Date.now(), result });
+    // The oldest go first; a session compares a handful of searches at most
+    while (fullTextCache.size > 20) fullTextCache.delete(fullTextCache.keys().next().value!);
+    return result;
+  };
+
+  registerAppTool(
+    server,
+    "reviewseed_full_text_adds",
+    {
+      title: "What full text adds",
+      description:
+        "Run the PubMed Central version of a search beside the PubMed version and list the records only full text finds: " +
+        "PubMed Central records the PubMed search does not retrieve, whether because PubMed holds the record but the terms " +
+        "are only in the article body, or because PubMed does not hold it at all. Builds both strings from a term pool, the " +
+        "way reviewseed_assemble_query does, with keywords searched in full text on the PubMed Central side (see " +
+        "`keywordsInFullText`) and in title and abstract on the PubMed side; MeSH headings are the same in both. Records are " +
+        "matched through NCBI's links between the two databases, not sampled, so the counts are exact. Returns the counts, a " +
+        "one-line `summary`, `cautions` to pass on, a `methods` paragraph for the review's write-up, and the added records a " +
+        "page at a time (call again with `page` for the next; the comparison is kept, so later pages cost one search). " +
+        "NCBI links at most 10,000 records at a time: when both searches find more, the result says so and lists only the " +
+        "PubMed Central records that are not in PubMed at all. Full-text matches include passing mentions, so expect lower " +
+        "precision. Pass on `coverageNote`. Renders as the interactive record list when the UI is available, with an export " +
+        "of every added record for screening.",
+      inputSchema: z.object({
+        pool: poolSchema,
+        kwFields: kwFieldsSchema.describe(`Per-keyword field tag; defaults to tiab. ${KW_FIELD_TAGS}`),
+        booleanOpts: z.object({
+          kwOp: z.enum(["OR", "AND"]).default("OR"),
+          vocabOp: z.enum(["OR", "AND"]).default("OR"),
+          joinOp: z.enum(["AND", "OR"]).default("OR"),
+        }).prefault({}),
+        framework: frameworkSpecSchema.optional().describe(FRAMEWORK_HINT),
+        keywordsInFullText: z.enum(["auto", "all", "as-set"]).default("auto").describe(
+          "Which keywords the PubMed Central side searches in full text. \"all\": every keyword. \"as-set\": only those " +
+          "whose `kwFields` entry is `body`. \"auto\" (default): \"as-set\" when any keyword is marked `body`, otherwise \"all\"."),
+        page: z.number().int().min(1).max(500).default(1),
+        pageSize: z.number().int().min(1).max(200).default(10),
+        detail: detailSchema,
+      }),
+      annotations: READS_REMOTE,
+      _meta: { ui: { resourceUri: RESOURCE_URI } },
+    },
+    async ({ pool, kwFields, booleanOpts, framework, keywordsInFullText, page, pageSize, detail }) => {
+      try {
+        // Only what the search uses counts: in framework mode, the terms placed in buckets
+        const placed = framework ? new Set(Object.values(framework.buckets).flat()) : null;
+        const used = (terms: string[]) => placed ? terms.filter(t => placed.has(t)) : terms;
+        const keywords = used(pool.keywords);
+        if (!keywords.length) {
+          return errorResult(new Error("The search has no keyword. Only keywords can be searched in full text; MeSH headings are the same in PubMed and PubMed Central, so there is nothing for full text to add."));
+        }
+        const ft = fullTextFields(keywords, kwFields, keywordsInFullText);
+        const build = (target: Source, fields: Record<string, string>) => framework
+          ? buildFrameworkQuery(framework.key, framework.buckets, pool, fields, target)
+          : buildBooleanQuery(pool, fields, booleanOpts, target);
+        const pubmedQuery = build("pubmed", kwFields);
+        const pmcQuery = build("pmc", ft.fields);
+
+        let cmp = await fullTextComparison(pubmedQuery, pmcQuery);
+        let articles: Article[] = [];
+        if (cmp.history) {
+          try {
+            articles = await fullTextPage(cmp.history, page, pageSize);
+          } catch (e) {
+            if (!(e instanceof HistoryExpired)) throw e;
+            cmp = await fullTextComparison(pubmedQuery, pmcQuery, true);
+            articles = cmp.history ? await fullTextPage(cmp.history, page, pageSize) : [];
+          }
+        }
+        const facts: FullTextFacts = {
+          date: new Date().toISOString().slice(0, 10),
+          keywords: keywords.length,
+          fullText: ft.fullText,
+          pmcTotal: cmp.pmcTotal, pubmedTotal: cmp.pubmedTotal,
+          overlap: cmp.overlap, added: cmp.added, addedInPubmed: cmp.addedInPubmed, notInPubmed: cmp.notInPubmed,
+          unlinked: cmp.unlinked,
+          snippets: { pubmed: used(sourceQueries(pool, "pubmed")).length, pmc: used(sourceQueries(pool, "pmc")).length },
+        };
+        const listedTotal = cmp.listed === "added" ? (cmp.added ?? 0) : cmp.notInPubmed;
+        return textResult(withPmcNotes("pmc", withDetail(withFlags({
+          summary: fullTextSummary(facts),
+          cautions: fullTextCautions(facts),
+          methods: fullTextMethods(facts),
+          pmcQuery, pubmedQuery,
+          keywordsInFullText: ft.mode,
+          fullTextKeywords: ft.fullText,
+          pmcTotal: cmp.pmcTotal, pubmedTotal: cmp.pubmedTotal,
+          overlap: cmp.overlap, added: cmp.added, addedInPubmed: cmp.addedInPubmed, notInPubmed: cmp.notInPubmed,
+          ...(cmp.unlinked ? { unlinked: cmp.unlinked } : {}),
+          listed: cmp.listed,
+          total: listedTotal, page, pageSize,
+          articles,
+          ...(cmp.listed === "not-in-pubmed" ? { listNote: "Too broad to match record by record: the records listed are only those PubMed Central holds and PubMed does not." } : {}),
+          searchesRun: cmp.searchesRun,
+        }), detail), pmcQuery));
       } catch (e) { return errorResult(e); }
     },
   );

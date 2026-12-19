@@ -43,6 +43,8 @@ export interface PanelState {
   poolSize: number;
   /** Seeds snowballed from, when the list shows a snowballing's candidates; 0 or absent otherwise */
   snowballSeeds?: number;
+  /** The list shows what full text adds: PubMed Central records the PubMed search misses */
+  fullText?: boolean;
 }
 
 export const NO_RESULTS = "No results found.";
@@ -54,6 +56,7 @@ const shorten = (value: string, max = 70): string => (value.length > max ? `${va
 function titleOf(s: PanelState): string {
   const query = s.query.trim();
   if (s.snowballSeeds) return `Snowball from ${count(s.snowballSeeds, "seed")}`;
+  if (s.fullText) return "What full text adds";
   if (s.mode === "paste") return "Citation lookup";
   if (s.mode === "vocab") return `${s.vocabLabel} explorer`;
   if (query) return `Search: “${shorten(query)}”`;
@@ -69,7 +72,7 @@ export function summarize(s: PanelState): PanelSummary {
     facts.push(s.mode === "paste" ? "looking up…" : "searching…");
   } else if (hasRecords) {
     // A lookup's total is the records it found; a search's is everything matched.
-    facts.push(count(Math.max(s.total, s.shown), s.snowballSeeds ? "candidate" : "record"));
+    facts.push(count(Math.max(s.total, s.shown), s.snowballSeeds ? "candidate" : s.fullText ? "added record" : "record"));
     if (!s.snowballSeeds && s.mode !== "paste" && s.page > 1) facts.push(`page ${num(s.page)}`);
   }
   if (s.poolSize > 0) facts.push(`pool: ${count(s.poolSize, "term")}`);

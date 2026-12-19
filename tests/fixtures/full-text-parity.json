@@ -1,0 +1,506 @@
+{
+  "linkLimit": 10000,
+  "fields": [
+    {
+      "name": "auto with no keyword marked full text searches every keyword in full text",
+      "keywords": [
+        "a",
+        "b"
+      ],
+      "kwFields": {
+        "a": "ti"
+      },
+      "mode": "auto",
+      "expected": {
+        "mode": "all",
+        "fields": {
+          "a": "body",
+          "b": "body"
+        },
+        "fullText": [
+          "a",
+          "b"
+        ]
+      }
+    },
+    {
+      "name": "auto with a keyword marked full text keeps the fields as set",
+      "keywords": [
+        "a",
+        "b",
+        "c"
+      ],
+      "kwFields": {
+        "b": "body",
+        "c": "ti"
+      },
+      "mode": "auto",
+      "expected": {
+        "mode": "as-set",
+        "fields": {
+          "b": "body",
+          "c": "ti"
+        },
+        "fullText": [
+          "b"
+        ]
+      }
+    },
+    {
+      "name": "all overrides every field",
+      "keywords": [
+        "a",
+        "b"
+      ],
+      "kwFields": {
+        "a": "body",
+        "b": "all"
+      },
+      "mode": "all",
+      "expected": {
+        "mode": "all",
+        "fields": {
+          "a": "body",
+          "b": "body"
+        },
+        "fullText": [
+          "a",
+          "b"
+        ]
+      }
+    },
+    {
+      "name": "as-set with none marked searches none in full text",
+      "keywords": [
+        "a"
+      ],
+      "kwFields": {},
+      "mode": "as-set",
+      "expected": {
+        "mode": "as-set",
+        "fields": {},
+        "fullText": []
+      }
+    },
+    {
+      "name": "fields for terms not in the search are kept",
+      "keywords": [
+        "a"
+      ],
+      "kwFields": {
+        "z": "ti"
+      },
+      "mode": "all",
+      "expected": {
+        "mode": "all",
+        "fields": {
+          "z": "ti",
+          "a": "body"
+        },
+        "fullText": [
+          "a"
+        ]
+      }
+    }
+  ],
+  "facts": [
+    {
+      "name": "every keyword in full text, added split both ways",
+      "facts": {
+        "date": "2026-12-19",
+        "keywords": 3,
+        "fullText": [
+          "semaglutide",
+          "gallstones",
+          "cholelithiasis"
+        ],
+        "pmcTotal": 265,
+        "pubmedTotal": 41,
+        "overlap": 28,
+        "added": 237,
+        "addedInPubmed": 235,
+        "notInPubmed": 2,
+        "unlinked": 0,
+        "snippets": {
+          "pubmed": 0,
+          "pmc": 0
+        }
+      },
+      "expectedSummary": "Full text adds 237 records: PubMed Central finds 265 for this search, and the PubMed search finds 28 of them. Of the 237, 235 are in PubMed but the PubMed search misses them, and 2 are not in PubMed at all.",
+      "expectedMethods": "On 19 December 2026, the search was run in PubMed Central through NCBI's E-utilities with all 3 keywords searched in the full text of articles, and compared with the same search in PubMed, where keywords are searched in title and abstract. PubMed Central returned 265 records and PubMed 41 records. Records were matched through NCBI's links between PubMed and PubMed Central records: 28 of the PubMed Central records were also retrieved by the PubMed search. The other 237 records are what full-text searching added: 235 have a PubMed record that the PubMed search did not retrieve, and 2 are not in PubMed. No date or other limits were applied to either search.",
+      "expectedCautions": [
+        "A full-text match can be a passing mention in the methods, the discussion or a table. Expect a smaller share of relevant records than from a title and abstract search."
+      ]
+    },
+    {
+      "name": "some keywords in full text",
+      "facts": {
+        "date": "2026-12-19",
+        "keywords": 3,
+        "fullText": [
+          "gallstones",
+          "cholelithiasis"
+        ],
+        "pmcTotal": 265,
+        "pubmedTotal": 41,
+        "overlap": 28,
+        "added": 237,
+        "addedInPubmed": 235,
+        "notInPubmed": 2,
+        "unlinked": 0,
+        "snippets": {
+          "pubmed": 0,
+          "pmc": 0
+        }
+      },
+      "expectedSummary": "Full text adds 237 records: PubMed Central finds 265 for this search, and the PubMed search finds 28 of them. Of the 237, 235 are in PubMed but the PubMed search misses them, and 2 are not in PubMed at all.",
+      "expectedMethods": "On 19 December 2026, the search was run in PubMed Central through NCBI's E-utilities with \"gallstones\" and \"cholelithiasis\" searched in the full text of articles and the other keywords in title and abstract, and compared with the same search in PubMed, where keywords are searched in title and abstract. PubMed Central returned 265 records and PubMed 41 records. Records were matched through NCBI's links between PubMed and PubMed Central records: 28 of the PubMed Central records were also retrieved by the PubMed search. The other 237 records are what full-text searching added: 235 have a PubMed record that the PubMed search did not retrieve, and 2 are not in PubMed. No date or other limits were applied to either search.",
+      "expectedCautions": [
+        "A full-text match can be a passing mention in the methods, the discussion or a table. Expect a smaller share of relevant records than from a title and abstract search."
+      ]
+    },
+    {
+      "name": "one keyword, one added record that PubMed holds",
+      "facts": {
+        "date": "2026-12-19",
+        "keywords": 1,
+        "fullText": [
+          "photovoice"
+        ],
+        "pmcTotal": 3,
+        "pubmedTotal": 2,
+        "overlap": 2,
+        "added": 1,
+        "addedInPubmed": 1,
+        "notInPubmed": 0,
+        "unlinked": 0,
+        "snippets": {
+          "pubmed": 0,
+          "pmc": 0
+        }
+      },
+      "expectedSummary": "Full text adds 1 record: PubMed Central finds 3 for this search, and the PubMed search finds 2 of them. It is in PubMed, but the PubMed search misses it.",
+      "expectedMethods": "On 19 December 2026, the search was run in PubMed Central through NCBI's E-utilities with its keyword searched in the full text of articles, and compared with the same search in PubMed, where keywords are searched in title and abstract. PubMed Central returned 3 records and PubMed 2 records. Records were matched through NCBI's links between PubMed and PubMed Central records: 2 of the PubMed Central records were also retrieved by the PubMed search. The remaining record is what full-text searching added; it has a PubMed record that the PubMed search did not retrieve. No date or other limits were applied to either search.",
+      "expectedCautions": [
+        "A full-text match can be a passing mention in the methods, the discussion or a table. Expect a smaller share of relevant records than from a title and abstract search."
+      ]
+    },
+    {
+      "name": "one shared record, one added record not in PubMed",
+      "facts": {
+        "date": "2026-12-19",
+        "keywords": 2,
+        "fullText": [
+          "a",
+          "b"
+        ],
+        "pmcTotal": 2,
+        "pubmedTotal": 1,
+        "overlap": 1,
+        "added": 1,
+        "addedInPubmed": 0,
+        "notInPubmed": 1,
+        "unlinked": 0,
+        "snippets": {
+          "pubmed": 0,
+          "pmc": 0
+        }
+      },
+      "expectedSummary": "Full text adds 1 record: PubMed Central finds 2 for this search, and the PubMed search finds 1 of them. It is not in PubMed at all.",
+      "expectedMethods": "On 19 December 2026, the search was run in PubMed Central through NCBI's E-utilities with both keywords searched in the full text of articles, and compared with the same search in PubMed, where keywords are searched in title and abstract. PubMed Central returned 2 records and PubMed 1 record. Records were matched through NCBI's links between PubMed and PubMed Central records: 1 of the PubMed Central records was also retrieved by the PubMed search. The remaining record is what full-text searching added; it is not in PubMed. No date or other limits were applied to either search.",
+      "expectedCautions": [
+        "A full-text match can be a passing mention in the methods, the discussion or a table. Expect a smaller share of relevant records than from a title and abstract search."
+      ]
+    },
+    {
+      "name": "full text adds nothing",
+      "facts": {
+        "date": "2026-12-19",
+        "keywords": 3,
+        "fullText": [
+          "semaglutide",
+          "gallstones",
+          "cholelithiasis"
+        ],
+        "pmcTotal": 12,
+        "pubmedTotal": 30,
+        "overlap": 12,
+        "added": 0,
+        "addedInPubmed": 0,
+        "notInPubmed": 0,
+        "unlinked": 0,
+        "snippets": {
+          "pubmed": 0,
+          "pmc": 0
+        }
+      },
+      "expectedSummary": "Full text adds nothing here: the PubMed search also finds all 12 records PubMed Central finds.",
+      "expectedMethods": "On 19 December 2026, the search was run in PubMed Central through NCBI's E-utilities with all 3 keywords searched in the full text of articles, and compared with the same search in PubMed, where keywords are searched in title and abstract. PubMed Central returned 12 records and PubMed 30 records. Records were matched through NCBI's links between PubMed and PubMed Central records: all 12 PubMed Central records were also retrieved by the PubMed search. No date or other limits were applied to either search.",
+      "expectedCautions": []
+    },
+    {
+      "name": "full text adds nothing to a single record",
+      "facts": {
+        "date": "2026-12-19",
+        "keywords": 3,
+        "fullText": [
+          "semaglutide",
+          "gallstones",
+          "cholelithiasis"
+        ],
+        "pmcTotal": 1,
+        "pubmedTotal": 1,
+        "overlap": 1,
+        "added": 0,
+        "addedInPubmed": 0,
+        "notInPubmed": 0,
+        "unlinked": 0,
+        "snippets": {
+          "pubmed": 0,
+          "pmc": 0
+        }
+      },
+      "expectedSummary": "Full text adds nothing here: the PubMed search also finds the record PubMed Central finds.",
+      "expectedMethods": "On 19 December 2026, the search was run in PubMed Central through NCBI's E-utilities with all 3 keywords searched in the full text of articles, and compared with the same search in PubMed, where keywords are searched in title and abstract. PubMed Central returned 1 record and PubMed 1 record. Records were matched through NCBI's links between PubMed and PubMed Central records: the PubMed Central record was also retrieved by the PubMed search. No date or other limits were applied to either search.",
+      "expectedCautions": []
+    },
+    {
+      "name": "PubMed Central finds nothing",
+      "facts": {
+        "date": "2026-12-19",
+        "keywords": 3,
+        "fullText": [
+          "semaglutide",
+          "gallstones",
+          "cholelithiasis"
+        ],
+        "pmcTotal": 0,
+        "pubmedTotal": 5,
+        "overlap": 0,
+        "added": 0,
+        "addedInPubmed": 0,
+        "notInPubmed": 0,
+        "unlinked": 0,
+        "snippets": {
+          "pubmed": 0,
+          "pmc": 0
+        }
+      },
+      "expectedSummary": "PubMed Central finds no records for this search, so there is nothing to add.",
+      "expectedMethods": "On 19 December 2026, the search was run in PubMed Central through NCBI's E-utilities with all 3 keywords searched in the full text of articles, and compared with the same search in PubMed, where keywords are searched in title and abstract. PubMed Central returned 0 records and PubMed 5 records. No date or other limits were applied to either search.",
+      "expectedCautions": []
+    },
+    {
+      "name": "too broad to match",
+      "facts": {
+        "date": "2026-12-19",
+        "keywords": 1,
+        "fullText": [
+          "depression"
+        ],
+        "pmcTotal": 1167469,
+        "pubmedTotal": 541423,
+        "overlap": null,
+        "added": null,
+        "addedInPubmed": null,
+        "notInPubmed": 43008,
+        "unlinked": 0,
+        "snippets": {
+          "pubmed": 0,
+          "pmc": 0
+        }
+      },
+      "expectedSummary": "PubMed Central finds 1,167,469 records and PubMed 541,423 records: too many to match record by record, since NCBI links at most 10,000 at a time. Only the 43,008 records that are not in PubMed at all are known to be added. Narrow the search to see the rest.",
+      "expectedMethods": "On 19 December 2026, the search was run in PubMed Central through NCBI's E-utilities with its keyword searched in the full text of articles, and compared with the same search in PubMed, where keywords are searched in title and abstract. PubMed Central returned 1,167,469 records and PubMed 541,423 records. The two sets were too large to match record by record (NCBI links at most 10,000 records at a time), so what full-text searching added was not determined; 43,008 records from PubMed Central are not in PubMed. No date or other limits were applied to either search.",
+      "expectedCautions": []
+    },
+    {
+      "name": "too broad, one record not in PubMed",
+      "facts": {
+        "date": "2026-12-19",
+        "keywords": 1,
+        "fullText": [
+          "depression"
+        ],
+        "pmcTotal": 20000,
+        "pubmedTotal": 30000,
+        "overlap": null,
+        "added": null,
+        "addedInPubmed": null,
+        "notInPubmed": 1,
+        "unlinked": 0,
+        "snippets": {
+          "pubmed": 0,
+          "pmc": 0
+        }
+      },
+      "expectedSummary": "PubMed Central finds 20,000 records and PubMed 30,000 records: too many to match record by record, since NCBI links at most 10,000 at a time. Only the 1 record that is not in PubMed at all is known to be added. Narrow the search to see the rest.",
+      "expectedMethods": "On 19 December 2026, the search was run in PubMed Central through NCBI's E-utilities with its keyword searched in the full text of articles, and compared with the same search in PubMed, where keywords are searched in title and abstract. PubMed Central returned 20,000 records and PubMed 30,000 records. The two sets were too large to match record by record (NCBI links at most 10,000 records at a time), so what full-text searching added was not determined; 1 record from PubMed Central is not in PubMed. No date or other limits were applied to either search.",
+      "expectedCautions": []
+    },
+    {
+      "name": "no keyword in full text",
+      "facts": {
+        "date": "2026-12-19",
+        "keywords": 3,
+        "fullText": [],
+        "pmcTotal": 40,
+        "pubmedTotal": 120,
+        "overlap": 38,
+        "added": 2,
+        "addedInPubmed": 0,
+        "notInPubmed": 2,
+        "unlinked": 0,
+        "snippets": {
+          "pubmed": 0,
+          "pmc": 0
+        }
+      },
+      "expectedSummary": "PubMed Central adds 2 records: PubMed Central finds 40 for this search, and the PubMed search finds 38 of them. None of them is in PubMed.",
+      "expectedMethods": "On 19 December 2026, the search was run in PubMed Central through NCBI's E-utilities with every keyword searched in title and abstract, and compared with the same search in PubMed. PubMed Central returned 40 records and PubMed 120 records. Records were matched through NCBI's links between PubMed and PubMed Central records: 38 of the PubMed Central records were also retrieved by the PubMed search. The other 2 records are what searching PubMed Central added: none of them is in PubMed. No date or other limits were applied to either search.",
+      "expectedCautions": [
+        "No keyword is searched in full text, so any difference comes from the two databases' coverage and indexing, not from full text."
+      ]
+    },
+    {
+      "name": "snippets differ and records could not be checked",
+      "facts": {
+        "date": "2026-12-19",
+        "keywords": 3,
+        "fullText": [
+          "semaglutide",
+          "gallstones",
+          "cholelithiasis"
+        ],
+        "pmcTotal": 265,
+        "pubmedTotal": 41,
+        "overlap": 28,
+        "added": 237,
+        "addedInPubmed": 235,
+        "notInPubmed": 2,
+        "unlinked": 250,
+        "snippets": {
+          "pubmed": 1,
+          "pmc": 0
+        }
+      },
+      "expectedSummary": "Full text adds 237 records: PubMed Central finds 265 for this search, and the PubMed search finds 28 of them. Of the 237, 235 are in PubMed but the PubMed search misses them, and 2 are not in PubMed at all.",
+      "expectedMethods": "On 19 December 2026, the search was run in PubMed Central through NCBI's E-utilities with all 3 keywords searched in the full text of articles, and compared with the same search in PubMed, where keywords are searched in title and abstract. PubMed Central returned 265 records and PubMed 41 records. Records were matched through NCBI's links between PubMed and PubMed Central records: 28 of the PubMed Central records were also retrieved by the PubMed search. The other 237 records are what full-text searching added: 235 have a PubMed record that the PubMed search did not retrieve, and 2 are not in PubMed. No date or other limits were applied to either search.",
+      "expectedCautions": [
+        "A full-text match can be a passing mention in the methods, the discussion or a table. Expect a smaller share of relevant records than from a title and abstract search.",
+        "250 records counted as added are so new to PubMed Central that NCBI has not yet linked them to their PubMed records, and there were too many to check one by one; the PubMed search may find some of them too.",
+        "The PubMed search has 1 advanced-search snippet and the PubMed Central search has none, so the two differ by more than where keywords are searched, and the comparison shows that difference too."
+      ]
+    },
+    {
+      "name": "snippets on both sides, differing in number",
+      "facts": {
+        "date": "2026-12-19",
+        "keywords": 3,
+        "fullText": [
+          "semaglutide",
+          "gallstones",
+          "cholelithiasis"
+        ],
+        "pmcTotal": 265,
+        "pubmedTotal": 41,
+        "overlap": 28,
+        "added": 237,
+        "addedInPubmed": 235,
+        "notInPubmed": 2,
+        "unlinked": 0,
+        "snippets": {
+          "pubmed": 2,
+          "pmc": 1
+        }
+      },
+      "expectedSummary": "Full text adds 237 records: PubMed Central finds 265 for this search, and the PubMed search finds 28 of them. Of the 237, 235 are in PubMed but the PubMed search misses them, and 2 are not in PubMed at all.",
+      "expectedMethods": "On 19 December 2026, the search was run in PubMed Central through NCBI's E-utilities with all 3 keywords searched in the full text of articles, and compared with the same search in PubMed, where keywords are searched in title and abstract. PubMed Central returned 265 records and PubMed 41 records. Records were matched through NCBI's links between PubMed and PubMed Central records: 28 of the PubMed Central records were also retrieved by the PubMed search. The other 237 records are what full-text searching added: 235 have a PubMed record that the PubMed search did not retrieve, and 2 are not in PubMed. No date or other limits were applied to either search.",
+      "expectedCautions": [
+        "A full-text match can be a passing mention in the methods, the discussion or a table. Expect a smaller share of relevant records than from a title and abstract search.",
+        "The PubMed search has 2 advanced-search snippets and the PubMed Central search has 1 advanced-search snippet, so the two differ by more than where keywords are searched, and the comparison shows that difference too."
+      ]
+    },
+    {
+      "name": "several added, all in PubMed",
+      "facts": {
+        "date": "2026-12-19",
+        "keywords": 2,
+        "fullText": [
+          "x",
+          "y"
+        ],
+        "pmcTotal": 50,
+        "pubmedTotal": 70,
+        "overlap": 45,
+        "added": 5,
+        "addedInPubmed": 5,
+        "notInPubmed": 0,
+        "unlinked": 0,
+        "snippets": {
+          "pubmed": 0,
+          "pmc": 0
+        }
+      },
+      "expectedSummary": "Full text adds 5 records: PubMed Central finds 50 for this search, and the PubMed search finds 45 of them. All of them are in PubMed, but the PubMed search misses them.",
+      "expectedMethods": "On 19 December 2026, the search was run in PubMed Central through NCBI's E-utilities with both keywords searched in the full text of articles, and compared with the same search in PubMed, where keywords are searched in title and abstract. PubMed Central returned 50 records and PubMed 70 records. Records were matched through NCBI's links between PubMed and PubMed Central records: 45 of the PubMed Central records were also retrieved by the PubMed search. The other 5 records are what full-text searching added: all of them have a PubMed record that the PubMed search did not retrieve. No date or other limits were applied to either search.",
+      "expectedCautions": [
+        "A full-text match can be a passing mention in the methods, the discussion or a table. Expect a smaller share of relevant records than from a title and abstract search."
+      ]
+    },
+    {
+      "name": "several added, none in PubMed, nothing shared",
+      "facts": {
+        "date": "2026-12-19",
+        "keywords": 2,
+        "fullText": [
+          "x"
+        ],
+        "pmcTotal": 4,
+        "pubmedTotal": 9,
+        "overlap": 0,
+        "added": 4,
+        "addedInPubmed": 0,
+        "notInPubmed": 4,
+        "unlinked": 0,
+        "snippets": {
+          "pubmed": 0,
+          "pmc": 0
+        }
+      },
+      "expectedSummary": "Full text adds 4 records: PubMed Central finds 4 for this search, and the PubMed search finds none of them. None of them is in PubMed.",
+      "expectedMethods": "On 19 December 2026, the search was run in PubMed Central through NCBI's E-utilities with \"x\" searched in the full text of articles and the other keywords in title and abstract, and compared with the same search in PubMed, where keywords are searched in title and abstract. PubMed Central returned 4 records and PubMed 9 records. Records were matched through NCBI's links between PubMed and PubMed Central records: none of the PubMed Central records was also retrieved by the PubMed search. All 4 records are what full-text searching added: none of them is in PubMed. No date or other limits were applied to either search.",
+      "expectedCautions": [
+        "A full-text match can be a passing mention in the methods, the discussion or a table. Expect a smaller share of relevant records than from a title and abstract search."
+      ]
+    },
+    {
+      "name": "mixed split with one of each kind",
+      "facts": {
+        "date": "2026-12-19",
+        "keywords": 3,
+        "fullText": [
+          "semaglutide",
+          "gallstones",
+          "cholelithiasis"
+        ],
+        "pmcTotal": 9,
+        "pubmedTotal": 9,
+        "overlap": 7,
+        "added": 2,
+        "addedInPubmed": 1,
+        "notInPubmed": 1,
+        "unlinked": 0,
+        "snippets": {
+          "pubmed": 0,
+          "pmc": 0
+        }
+      },
+      "expectedSummary": "Full text adds 2 records: PubMed Central finds 9 for this search, and the PubMed search finds 7 of them. Of the 2, 1 is in PubMed, but the PubMed search misses it, and 1 is not in PubMed at all.",
+      "expectedMethods": "On 19 December 2026, the search was run in PubMed Central through NCBI's E-utilities with all 3 keywords searched in the full text of articles, and compared with the same search in PubMed, where keywords are searched in title and abstract. PubMed Central returned 9 records and PubMed 9 records. Records were matched through NCBI's links between PubMed and PubMed Central records: 7 of the PubMed Central records were also retrieved by the PubMed search. The other 2 records are what full-text searching added: 1 has a PubMed record that the PubMed search did not retrieve, and 1 is not in PubMed. No date or other limits were applied to either search.",
+      "expectedCautions": [
+        "A full-text match can be a passing mention in the methods, the discussion or a table. Expect a smaller share of relevant records than from a title and abstract search."
+      ]
+    }
+  ]
+}

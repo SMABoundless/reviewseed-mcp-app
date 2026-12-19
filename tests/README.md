@@ -6,7 +6,7 @@ npm run test:live     # hits the real APIs — run before releases / when upstre
 npm run snapshot      # regenerate the generated fixtures after changing shared config/parsers
 ```
 
-`npm test` typechecks the app and these tests (`npm run typecheck:test` does that step alone), then runs the unit + integration suites (679 tests, a few seconds, no network).
+`npm test` typechecks the app and these tests (`npm run typecheck:test` does that step alone), then runs the unit + integration suites (720 tests, a few seconds, no network).
 
 ## Layout
 
@@ -29,6 +29,8 @@ npm run snapshot      # regenerate the generated fixtures after changing shared 
 | `unit/flags-parity.test.ts` | **Cross-repo** — retraction and withdrawal flags, their wording, the pulled-record summary and the per-source coverage note | none |
 | `unit/lookup-parity.test.ts` | **Cross-repo** — which pasted entries a citation lookup reports as unmatched, why, and how they are counted | none |
 | `unit/snowball-parity.test.ts` | **Cross-repo** — snowballing: how candidates are ranked by the seeds they link to, how a link reads in words, which records are later versions of the work a seed cited, and the summary and methods paragraph | none |
+| `unit/full-text-parity.test.ts` | **Cross-repo** — what full text adds: which keywords go to full text, and the summary, cautions and methods paragraph | none |
+| `unit/full-text-run.test.ts` | One full-text comparison against a fake NCBI history server (`helpers/fake-ncbi.ts`): both link routes, the too-broad case, new records not yet linked, paging and an expired set | stubbed |
 | `unit/snowball.test.ts` | Snowballing's own parts: cleaning the PMIDs given, and the folded panel's wording | none |
 | `unit/libkey-parity.test.ts` | **Cross-repo** — LibKey.io link building, and that no URL pins a library | none |
 | `unit/vocab-parity.test.ts` | **Cross-repo** — MeSH vocabulary fetchers + the slow-lookup rule | none |
@@ -62,6 +64,7 @@ Different kinds of shared surface need different fixture shapes:
 | `translation-parity.json` | input → expected string | **Behavior, hand-pinned.** These strings are pasted into platforms ReviewSeed cannot execute, so a human must pin the vendor syntax; a generated snapshot would ratify a typo forever. The roster itself lives in `shared-surface.json` (data), so the two apps can't offer different menus. |
 | `flags-parity.json` | record → flag kinds; records → summary; source → coverage note | **Behavior.** The load-bearing cases are the ones that must not flag: a title that merely contains "retracted" or "withdrawn" is an ordinary record. Also pins the badge wording, and that a notice about another paper is marked but not counted as pulled. |
 | `snowball-parity.json` | seeds + their links → ranked candidates; links → words; links + years → later-version note; facts → summary and methods paragraph | **Behavior.** The order is the thing pinned: more seeds, then more links, then more cited, then the lower PMID, so two runs and two repos agree. A seed that cites another seed is not a candidate, and an unread seed keeps its number. Does not pin how the links are read from OpenAlex; each repo tests that against canned OpenAlex replies. |
+| `full-text-parity.json` | keywords → full-text fields; facts → summary, methods paragraph, cautions | **Behavior.** The wording reaches a methods section, so every number form is pinned: one record, none, all, the split between records in PubMed and records not in it, the search too broad to match, and records too new to be linked. Does not pin the E-utilities calls; each repo tests those against a fake history server. |
 | `lookup-parity.json` | pasted text + lookup outcome → unmatched report | **Behavior.** The load-bearing rule is that nothing pasted goes unaccounted for: every entry either produced a record or is listed once, as `not-found` or `unrecognised`. Patterns are stored as `{source, flags}` with `g` on purpose, to keep the regression where a global pattern skipped every second entry. Does not pin how each source finds identifiers. |
 | `libkey-parity.json` | record → LibKey URL or null | **Behavior.** The load-bearing case is that no URL embeds a library id: Third Iron's pinned form overrides the reader's own affiliation, so it would give a visitor from another institution our holdings. Also pins that ERIC accessions and NCT ids yield null rather than a dead-end link. |
 | `crosswalk-parity.json` | thesaurus fragment → tiered candidates | **Behavior.** The fragments are real, and two cases exist because the strongest available signal is conceptually WRONG there: MeSH `Mindfulness` matches ERIC `Metacognition`, and `Asthma` matches `Diseases`, both by Use-For synonym. The fixtures pin that neither is ever rated `strong`. |

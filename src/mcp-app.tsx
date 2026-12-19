@@ -366,33 +366,56 @@ const EXPORT_FORMATS: { format: ExportFormat; label: string; title: string }[] =
 type ExportOutcome = { saved: boolean; label: string; file: ExportFile } | { error: string };
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
+/** Build the file and hand it to the host to save; the outcome says whether it could. */
+async function saveExport(format: ExportFormat, label: string, records: Article[], source: Source): Promise<ExportOutcome> {
+  try {
+    const file = buildExportFile(format, records, source);
+    let saved = false;
+    try {
+      const r = await mcpApp.downloadFile({
+        contents: [{ type: "resource", resource: { uri: `file:///${file.filename}`, mimeType: file.mimeType, text: file.content } }],
+      });
+      saved = !r.isError;
+    } catch { /* no download support: offer the text instead */ }
+    return { saved, label, file };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "The file could not be made." };
+  }
+}
+
+function ExportOutcomeNote({ c, outcome }: { c: Theme; outcome: ExportOutcome }) {
+  const [copyState, copyFile] = useCopy();
+  const note: React.CSSProperties = { marginTop: 8, padding: "8px 12px", borderRadius: 3, fontSize: 12, lineHeight: 1.5 };
+  if ("error" in outcome) return <div role="alert" style={{ ...note, background: c.errorBg, color: c.error }}>The export failed: {outcome.error}</div>;
+  return (
+    <div role="status" style={{ ...note, background: c.accentSoft, color: c.ink }}>
+      {outcome.saved
+        ? <>Saved {plural(outcome.file.exported, "record")} as {outcome.label} (<code style={{ fontFamily: MONO }}>{outcome.file.filename}</code>).</>
+        : <>The {outcome.label} file is ready ({plural(outcome.file.exported, "record")}) but could not be saved from here. Copy its text and paste it into a new file named <code style={{ fontFamily: MONO }}>{outcome.file.filename}</code>.{" "}
+            <button type="button" onClick={() => copyFile(outcome.file.content)} style={{ ...tbBtn(c), padding: "3px 10px", marginLeft: 4 }}>
+              {copyState === "copied" ? "Copied" : "Copy file text"}
+            </button>
+            {copyState === "failed" && <span style={{ color: c.error }}> Copying was blocked here too. Ask Claude to export these records instead.</span>}
+          </>}
+      {outcome.file.duplicatesRemoved > 0 && ` ${plural(outcome.file.duplicatesRemoved, "repeated record")} removed (${outcome.file.removedIds.join(", ")}).`}
+    </div>
+  );
+}
+
+const exportBtn = (c: Theme, disabled: boolean): React.CSSProperties => ({ ...tbBtn(c), padding: "4px 10px", color: disabled ? c.ink3 : c.accent, borderColor: disabled ? c.line : c.accent, cursor: disabled ? "not-allowed" : "pointer", fontWeight: 500 });
+
 function ExportBar({ c, records, source }: { c: Theme; records: Article[]; source: Source }) {
   const [working, setWorking] = useState<ExportFormat | null>(null);
   const [outcome, setOutcome] = useState<ExportOutcome | null>(null);
-  const [copyState, copyFile] = useCopy();
   const none = records.length === 0;
 
   const exportAs = async (format: ExportFormat, label: string) => {
     if (none || working) return;
     setWorking(format); setOutcome(null);
-    try {
-      const file = buildExportFile(format, records, source);
-      let saved = false;
-      try {
-        const r = await mcpApp.downloadFile({
-          contents: [{ type: "resource", resource: { uri: `file:///${file.filename}`, mimeType: file.mimeType, text: file.content } }],
-        });
-        saved = !r.isError;
-      } catch { /* no download support: offer the text below */ }
-      setOutcome({ saved, label, file });
-    } catch (e) {
-      setOutcome({ error: e instanceof Error ? e.message : "The file could not be made." });
-    }
+    setOutcome(await saveExport(format, label, records, source));
     setWorking(null);
   };
 
-  const btn = (disabled: boolean): React.CSSProperties => ({ ...tbBtn(c), padding: "4px 10px", color: disabled ? c.ink3 : c.accent, borderColor: disabled ? c.line : c.accent, cursor: disabled ? "not-allowed" : "pointer", fontWeight: 500 });
-  const note: React.CSSProperties = { marginTop: 8, padding: "8px 12px", borderRadius: 3, fontSize: 12, lineHeight: 1.5 };
   return (
     <div style={{ marginBottom: 12 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
@@ -401,25 +424,116 @@ function ExportBar({ c, records, source }: { c: Theme; records: Article[]; sourc
         </span>
         {EXPORT_FORMATS.map(({ format, label, title }) => (
           <button key={format} type="button" title={title} aria-label={`Export the selected records as ${label}`}
-            disabled={none || working != null} onClick={() => exportAs(format, label)} style={btn(none || working != null)}>
+            disabled={none || working != null} onClick={() => exportAs(format, label)} style={exportBtn(c, none || working != null)}>
             {working === format ? "Exporting…" : label}
           </button>
         ))}
       </div>
-      {outcome && "error" in outcome && <div role="alert" style={{ ...note, background: c.errorBg, color: c.error }}>The export failed: {outcome.error}</div>}
-      {outcome && "file" in outcome && (
-        <div role="status" style={{ ...note, background: c.accentSoft, color: c.ink }}>
-          {outcome.saved
-            ? <>Saved {plural(outcome.file.exported, "record")} as {outcome.label} (<code style={{ fontFamily: MONO }}>{outcome.file.filename}</code>).</>
-            : <>The {outcome.label} file is ready ({plural(outcome.file.exported, "record")}) but could not be saved from here. Copy its text and paste it into a new file named <code style={{ fontFamily: MONO }}>{outcome.file.filename}</code>.{" "}
-                <button type="button" onClick={() => copyFile(outcome.file.content)} style={{ ...tbBtn(c), padding: "3px 10px", marginLeft: 4 }}>
-                  {copyState === "copied" ? "Copied" : "Copy file text"}
-                </button>
-                {copyState === "failed" && <span style={{ color: c.error }}> Copying was blocked here too. Ask Claude to export these records instead.</span>}
-              </>}
-          {outcome.file.duplicatesRemoved > 0 && ` ${plural(outcome.file.duplicatesRemoved, "repeated record")} removed (${outcome.file.removedIds.join(", ")}).`}
+      {outcome && <ExportOutcomeNote c={c} outcome={outcome} />}
+    </div>
+  );
+}
+
+// ── What full text adds ──────────────────────────────────────────────────────
+// What reviewseed_full_text_adds returns, as far as the panel reads it.
+interface FullTextReport {
+  summary: string;
+  cautions: string[];
+  methods: string;
+  pmcQuery: string;
+  pubmedQuery: string;
+  listed: "added" | "not-in-pubmed";
+  listNote?: string;
+  total: number;
+  articles: Article[];
+  error?: string;
+}
+type FullTextArgs = Record<string, unknown>;
+// An export of every added record is fetched 200 at a time, and stops at 2,000:
+// past that a reviewer should narrow the search, not screen a pile.
+const FULL_TEXT_EXPORT_PAGE = 200;
+const FULL_TEXT_EXPORT_MAX = 2000;
+
+// Above the list of added records: the one-line result, what to weigh, an
+// export of the whole list (not just the ticked page), and the paragraph and
+// the two strings a write-up needs.
+function FullTextNotice({ c, report, onBack, fetchAll }: {
+  c: Theme;
+  report: FullTextReport;
+  onBack: (() => void) | null;
+  fetchAll: (max: number, progress: (n: number) => void) => Promise<Article[]>;
+}) {
+  const [copyState, copy] = useCopy();
+  const [working, setWorking] = useState<ExportFormat | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [outcome, setOutcome] = useState<ExportOutcome | null>(null);
+  const small = { fontSize: 11.5, color: c.ink3, lineHeight: 1.5 } as const;
+  const n = Math.min(report.total, FULL_TEXT_EXPORT_MAX);
+  const count = n.toLocaleString("en-US");
+
+  const exportAll = async (format: ExportFormat, label: string) => {
+    if (working) return;
+    setWorking(format); setOutcome(null); setProgress(0);
+    try { setOutcome(await saveExport(format, label, await fetchAll(n, setProgress), "pmc")); }
+    catch (e) { setOutcome({ error: e instanceof Error ? e.message : "The records could not be fetched." }); }
+    setWorking(null);
+  };
+
+  return (
+    <div role="status" style={{ marginBottom: 12, padding: "10px 12px", background: c.chipBg, border: `1px solid ${c.line}`, borderRadius: 3, fontSize: 12, color: c.ink2 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
+        <div style={{ fontWeight: 600, color: c.ink, lineHeight: 1.5 }}>{report.summary}</div>
+        {onBack && <button type="button" onClick={onBack} style={{ ...tbBtn(c), padding: "3px 10px", fontSize: 11.5 }}>← Back to the list</button>}
+      </div>
+      {report.listNote && <div style={{ ...small, marginTop: 4 }}>{report.listNote}</div>}
+      {report.cautions.length > 0 && (
+        <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+          {report.cautions.map(x => <li key={x} style={{ ...small, marginTop: 2 }}>{x}</li>)}
+        </ul>
+      )}
+      {report.total > 0 && (
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
+          <span style={{ fontSize: 11, fontFamily: MONO, color: c.ink3, letterSpacing: 0.5, textTransform: "uppercase" }}>
+            {working ? `Fetching ${progress.toLocaleString("en-US")} of ${count}…` : report.total > n ? `Export the ${count} most relevant` : `Export all ${count}`}
+          </span>
+          {EXPORT_FORMATS.map(({ format, label, title }) => (
+            <button key={format} type="button" title={title} aria-label={`Export ${report.total > n ? `the ${count} most relevant` : `all ${count}`} records as ${label}`}
+              disabled={working != null} onClick={() => exportAll(format, label)} style={exportBtn(c, working != null)}>
+              {working === format ? "Exporting…" : label}
+            </button>
+          ))}
         </div>
       )}
+      {report.total > n && <div style={{ ...small, marginTop: 4 }}>An export stops at {count} records. Narrow the search to screen the rest.</div>}
+      {outcome && <ExportOutcomeNote c={c} outcome={outcome} />}
+      <details style={{ marginTop: 8 }}>
+        <summary style={{ cursor: "pointer", color: c.accent, fontSize: 12 }}>For your methods section</summary>
+        <p style={{ margin: "6px 0", lineHeight: 1.55, color: c.ink2 }}>{report.methods}</p>
+        <button type="button" onClick={() => copy(report.methods)} style={{ ...tbBtn(c), padding: "3px 10px", fontSize: 11.5 }}>
+          {copyState === "copied" ? "✓ Copied" : copyState === "failed" ? "Couldn't copy — select the text" : "Copy paragraph"}
+        </button>
+      </details>
+      <details style={{ marginTop: 6 }}>
+        <summary style={{ cursor: "pointer", color: c.accent, fontSize: 12 }}>The two searches</summary>
+        <div style={{ ...small, marginTop: 6 }}>PubMed</div>
+        <div style={{ fontFamily: MONO, fontSize: 11.5, color: c.ink, wordBreak: "break-word", whiteSpace: "pre-wrap" }}>{report.pubmedQuery}</div>
+        <div style={{ ...small, marginTop: 6 }}>PubMed Central</div>
+        <div style={{ fontFamily: MONO, fontSize: 11.5, color: c.ink, wordBreak: "break-word", whiteSpace: "pre-wrap" }}>{report.pmcQuery}</div>
+      </details>
+    </div>
+  );
+}
+
+// Under a PubMed Central query: the way to the comparison, with what it does.
+function FullTextButton({ c, busy, onClick }: { c: Theme; busy: boolean; onClick: () => void }) {
+  return (
+    <div style={{ marginTop: 10 }}>
+      <button type="button" onClick={onClick} disabled={busy} style={{ ...tbBtn(c), color: c.accent, borderColor: c.accent, opacity: busy ? 0.5 : 1, cursor: busy ? "default" : "pointer" }}>
+        {busy ? "Comparing…" : "What full text adds"}
+      </button>
+      <p style={{ fontSize: 11.5, color: c.ink3, margin: "6px 0 0", fontFamily: SANS, lineHeight: 1.5 }}>
+        Runs this search in PubMed too, with keywords in title and abstract, and lists the PubMed Central records the PubMed search misses.
+      </p>
     </div>
   );
 }
@@ -726,8 +840,13 @@ function AdvancedSearch({ c, source, onRun, onAddToPool, loading }: AdvancedSear
 }
 
 // ── Boolean Builder ────────────────────────────────────────────────────────────
-interface BuilderProps { c: Theme; source: Source; pool: Pool; kwFields: Record<string, string>; onFieldChange?: (t: string, f: string) => void }
-function BooleanBuilder({ c, source, pool, kwFields, onFieldChange }: BuilderProps) {
+interface BuilderProps {
+  c: Theme; source: Source; pool: Pool; kwFields: Record<string, string>; onFieldChange?: (t: string, f: string) => void;
+  /** Run "what full text adds" for this builder's search; offered on PubMed Central when the search has a keyword */
+  onFullText?: (args: FullTextArgs) => void;
+  fullTextBusy?: boolean;
+}
+function BooleanBuilder({ c, source, pool, kwFields, onFieldChange, onFullText, fullTextBusy }: BuilderProps) {
   const [selKw, setSelKw] = useState(new Set<string>());
   const [selVocab, setSelVocab] = useState(new Set<string>());
   const [selQ, setSelQ] = useState(new Set<string>());
@@ -782,12 +901,15 @@ function BooleanBuilder({ c, source, pool, kwFields, onFieldChange }: BuilderPro
         </p>
       )}
       {query && <QueryBox c={c} query={query} copyState={copyState} onCopy={copy} source={source} />}
+      {query && source === "pmc" && selKw.size > 0 && onFullText && (
+        <FullTextButton c={c} busy={!!fullTextBusy} onClick={() => onFullText({ pool: subPool, kwFields, booleanOpts: { kwOp, vocabOp, joinOp } })} />
+      )}
     </div>
   );
 }
 
 // ── Framework Builder ──────────────────────────────────────────────────────────
-function FrameworkBuilder({ c, source, pool, kwFields }: BuilderProps) {
+function FrameworkBuilder({ c, source, pool, kwFields, onFullText, fullTextBusy }: BuilderProps) {
   const [fwKey, setFwKey] = useState("PICO");
   const [buckets, setBuckets] = useState<BucketMap>({});
   const [customBuckets, setCustomBuckets] = useState<CustomBucket[]>([{ key: "c1", label: "Concept 1" }, { key: "c2", label: "Concept 2" }, { key: "c3", label: "Concept 3" }]);
@@ -873,6 +995,9 @@ function FrameworkBuilder({ c, source, pool, kwFields }: BuilderProps) {
       {fwKey === "Custom" && customBuckets.length < 6 && <button onClick={addCustomBucket} style={{ ...tbBtn(c), marginBottom: 10 }}>+ Add concept</button>}
 
       {query && <QueryBox c={c} query={query} copyState={copyState} onCopy={copy} source={source} />}
+      {query && source === "pmc" && pool.keywords.some(k => placed.has(k)) && onFullText && (
+        <FullTextButton c={c} busy={!!fullTextBusy} onClick={() => onFullText({ pool, kwFields, framework: { key: fwKey, buckets } })} />
+      )}
     </div>
   );
 }
@@ -899,6 +1024,11 @@ function ReviewSeed() {
   // Set while the list shows a snowballing's candidates and not a search or
   // lookup. `back` is the list it was run from, so the seeds are one click away.
   const [snowball, setSnowball] = useState<{ report: SnowballReport; back: { articles: Article[]; total: number; selected: Set<string>; page: number } | null } | null>(null);
+  // Set while the list shows what full text adds. `args` repeat the call for
+  // later pages and the export; `back` is the list it replaced.
+  const [fullText, setFullText] = useState<{ report: FullTextReport; args: FullTextArgs; back: { articles: Article[]; total: number; selected: Set<string>; page: number } | null } | null>(null);
+  // A comparison that lists nothing replaces no list: its one line is shown instead
+  const [fullTextNote, setFullTextNote] = useState("");
   const [pool, setPool] = useState<Pool>({ keywords: [], mesh: [], eric: [], queries: [], ericQueries: [], ctQueries: [], pmcQueries: [] });
   // Reporting foundations, no UI of their own yet: where each pooled term came
   // from, and every search actually executed (date + count per database, which
@@ -981,6 +1111,18 @@ function ReviewSeed() {
         setSource("pubmed"); setMode("search");
         applyResult(parsed);
         if (parsed.snowball) setSnowball({ report: parsed.snowball, back: null });
+      } else if (toolName === "reviewseed_full_text_adds") {
+        // Its list is PubMed Central's, and the call carries no source
+        setSource("pmc"); setMode("search");
+        if (parsed.error) { setError(parsed.error); return; }
+        const { page: _page, pageSize: _size, detail: _detail, ...args } = toolArgs ?? {};
+        if (parsed.articles?.length) {
+          applyResult(parsed);
+          setFullText({ report: parsed, args, back: null });
+          setPage(toolArgs?.page ?? 1);
+        } else {
+          setFullTextNote(parsed.summary ?? "");
+        }
       }
     };
 
@@ -993,7 +1135,7 @@ function ReviewSeed() {
   }, []);
   useEffect(() => {
     if (skipNextResetRef.current) { skipNextResetRef.current = false; return; }
-    setQuery(""); setPasteText(""); setArticles([]); setSelected(new Set()); setError(""); setPage(1); setUnmatched(null); setSnowball(null);
+    setQuery(""); setPasteText(""); setArticles([]); setSelected(new Set()); setError(""); setPage(1); setUnmatched(null); setSnowball(null); setFullText(null); setFullTextNote("");
   }, [source, mode]);
 
   const setField = (term: string, field: string) => setKwFields(p => ({ ...p, [term]: field }));
@@ -1054,8 +1196,8 @@ function ReviewSeed() {
   // inside the server tool, so logging what the UI sent would misreport what
   // actually ran; they're omitted deliberately rather than approximated.
   const applyResult = (r: { articles: Article[]; total?: number; error?: string }, log?: { source: Source; query: string }) => {
-    // Any new list replaces a snowballing's candidates; doSnowball sets its own afterwards
-    setSnowball(null);
+    // Any new list replaces a snowballing's candidates or a full-text list; each sets its own afterwards
+    setSnowball(null); setFullText(null); setFullTextNote("");
     if (r.error) { setError(r.error); setArticles([]); return; }
     setArticles(r.articles); setTotal(r.total ?? r.articles.length);
     if (log) setSearchLog(l => [...l, { at: new Date().toISOString(), source: log.source, query: log.query, total: r.total ?? r.articles.length }]);
@@ -1118,6 +1260,54 @@ function ReviewSeed() {
     setArticles(back.articles); setTotal(back.total); setSelected(back.selected); setPage(back.page); setError(""); setSnowball(null);
   };
 
+  // What full text adds, from a builder's search. A comparison that lists
+  // nothing leaves the list as it was and says what it found.
+  const [fullTextBusy, setFullTextBusy] = useState(false);
+  const FULL_TEXT_PAGE = 10;
+  const doFullText = async (args: FullTextArgs) => {
+    if (fullTextBusy) return;
+    setFullTextBusy(true); setLoading(true); setError(""); setFullTextNote("");
+    try {
+      const r = await callTool<FullTextReport>("reviewseed_full_text_adds", { ...args, page: 1, pageSize: FULL_TEXT_PAGE });
+      if (r.error) setError(r.error);
+      else if (!r.articles.length) setFullTextNote(r.summary);
+      else {
+        const back = fullText?.back ?? snowball?.back ?? (articles.length ? { articles, total, selected, page } : null);
+        applyResult(r);
+        setFullText({ report: r, args, back });
+        setSelected(new Set()); setPage(1);
+      }
+    } catch { setError("The comparison failed. Check your connection and try again."); }
+    setLoading(false); setFullTextBusy(false);
+  };
+  const fullTextPageTo = async (target: number) => {
+    if (!fullText || loading) return;
+    setLoading(true); setError("");
+    try {
+      const r = await callTool<FullTextReport>("reviewseed_full_text_adds", { ...fullText.args, page: target, pageSize: FULL_TEXT_PAGE });
+      if (r.error) setError(r.error);
+      else { setArticles(r.articles); setSelected(new Set()); setPage(target); }
+    } catch { setError("That page could not be fetched. Check your connection and try again."); }
+    setLoading(false);
+  };
+  const fetchAllFullText = async (max: number, progress: (n: number) => void): Promise<Article[]> => {
+    if (!fullText) return [];
+    const out: Article[] = [];
+    for (let p = 1; out.length < max; p++) {
+      const r = await callTool<FullTextReport>("reviewseed_full_text_adds", { ...fullText.args, page: p, pageSize: FULL_TEXT_EXPORT_PAGE, detail: "full" });
+      if (r.error) throw new Error(r.error);
+      out.push(...r.articles);
+      progress(Math.min(out.length, max));
+      if (r.articles.length < FULL_TEXT_EXPORT_PAGE) break;
+    }
+    return out.slice(0, max);
+  };
+  const backFromFullText = () => {
+    const back = fullText?.back;
+    if (!back) return;
+    setArticles(back.articles); setTotal(back.total); setSelected(back.selected); setPage(back.page); setError(""); setFullText(null);
+  };
+
   const harvestSelected = () => {
     const sel = articles.filter(a => selected.has(a.pmid));
     setPool(p => ({
@@ -1155,6 +1345,7 @@ function ReviewSeed() {
     unmatched: unmatched ? unmatched.unmatched.length + (unmatched.unmatchedMore ?? 0) : 0,
     poolSize: totalHarvested,
     snowballSeeds: snowball ? snowball.report.seeds.filter(s => s.found).length : 0,
+    fullText: !!fullText,
   });
 
   return (
@@ -1270,6 +1461,7 @@ function ReviewSeed() {
           {mode === "vocab" && <VocabExplorer c={c} source={source} pool={pool} onAddKeyword={t => addToPool("keyword", t, { from: "vocab" })} onAddVocab={t => addToPool("vocab", t, { from: "vocab" })} />}
 
           {error && <div role="alert" style={{ marginTop: 10, padding: "8px 12px", background: c.errorBg, borderRadius: 3, color: c.error, fontSize: 12, fontWeight: 500 }}>{error}</div>}
+          {fullTextNote && <div role="status" style={{ marginTop: 10, padding: "8px 12px", background: c.chipBg, border: `1px solid ${c.line}`, borderRadius: 3, color: c.ink, fontSize: 12, fontWeight: 500 }}>{fullTextNote}</div>}
           {mode === "paste" && unmatched && <UnmatchedNotice c={c} report={unmatched} />}
         </div>
 
@@ -1285,7 +1477,7 @@ function ReviewSeed() {
         {mode !== "vocab" && articles.length > 0 && (
           <section style={{ marginBottom: 24 }}>
             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
-              <div style={{ fontFamily: SERIF, fontSize: 17, fontWeight: 500, color: c.ink }}>{snowball ? "Snowball candidates" : "Results"} <span style={{ fontFamily: SANS, fontWeight: 400, fontSize: 12.5, color: c.ink3 }}>({total} total · {selected.size} selected)</span></div>
+              <div style={{ fontFamily: SERIF, fontSize: 17, fontWeight: 500, color: c.ink }}>{snowball ? "Snowball candidates" : fullText ? "What full text adds" : "Results"} <span style={{ fontFamily: SANS, fontWeight: 400, fontSize: 12.5, color: c.ink3 }}>({total} total · {selected.size} selected)</span></div>
               <div style={{ display: "flex", gap: 8 }}>
                 <button onClick={() => setSelected(new Set(articles.map(a => a.pmid)))} style={tbBtn(c)}>Select All</button>
                 <button onClick={() => setSelected(new Set())} style={tbBtn(c)}>Clear</button>
@@ -1303,6 +1495,7 @@ function ReviewSeed() {
               </div>
             </div>
             {snowball && <SnowballNotice c={c} report={snowball.report} onBack={snowball.back ? backToSeeds : null} />}
+            {fullText && <FullTextNotice c={c} report={fullText.report} onBack={fullText.back ? backFromFullText : null} fetchAll={fetchAllFullText} />}
             {articles.some(isPulled) && (
               <div role="status" style={{ marginBottom: 12, padding: "8px 12px", background: c.errorBg, color: c.error, borderRadius: 3, fontSize: 12, fontWeight: 500, lineHeight: 1.5 }}>
                 {pulledSummary(articles)}{mode === "paste" && !snowball ? " A lookup leaves such records unticked; tick one by hand to harvest or export it." : " Each is marked below."}
@@ -1356,7 +1549,14 @@ function ReviewSeed() {
                 </div>
               );
             })}
-            {mode === "search" && !snowball && (
+            {fullText && (
+              <div style={{ display: "flex", gap: 4, alignItems: "center", marginTop: 8 }}>
+                <button onClick={() => fullTextPageTo(page - 1)} disabled={page <= 1 || loading} style={{ padding: "4px 10px", border: `1px solid ${c.line}`, borderRadius: 3, background: c.surface, color: c.ink2, cursor: page > 1 ? "pointer" : "default", fontFamily: SANS, fontSize: 12 }}>← Prev</button>
+                <span style={{ fontSize: 11.5, padding: "0 4px", color: c.ink3, fontFamily: MONO }}>p.{page} of {Math.max(1, Math.ceil(total / FULL_TEXT_PAGE))}</span>
+                <button onClick={() => fullTextPageTo(page + 1)} disabled={page * FULL_TEXT_PAGE >= total || loading} style={{ padding: "4px 10px", border: `1px solid ${c.line}`, borderRadius: 3, background: c.surface, color: c.ink2, cursor: page * FULL_TEXT_PAGE < total ? "pointer" : "default", fontFamily: SANS, fontSize: 12 }}>Next →</button>
+              </div>
+            )}
+            {mode === "search" && !snowball && !fullText && (
               <div style={{ display: "flex", gap: 4, alignItems: "center", marginTop: 8 }}>
                 <button onClick={() => doSearch(page - 1)} disabled={page <= 1 || loading} style={{ padding: "4px 10px", border: `1px solid ${c.line}`, borderRadius: 3, background: c.surface, color: c.ink2, cursor: page > 1 ? "pointer" : "default", fontFamily: SANS, fontSize: 12 }}>← Prev</button>
                 <span style={{ fontSize: 11.5, padding: "0 4px", color: c.ink3, fontFamily: MONO }}>p.{page}{page >= 5 ? " (max)" : ""}</span>
@@ -1414,8 +1614,8 @@ function ReviewSeed() {
               </>
             )
           )}
-          {tab === "boolean" && (totalHarvested === 0 ? <p style={{ fontSize: 13, color: c.ink3, fontStyle: "italic" }}>Harvest some terms first.</p> : <BooleanBuilder c={c} source={source} pool={pool} kwFields={kwFields} onFieldChange={setField} />)}
-          {tab === "framework" && (totalHarvested === 0 ? <p style={{ fontSize: 13, color: c.ink3, fontStyle: "italic" }}>Harvest some terms first, then drag them into a framework's buckets here.</p> : <FrameworkBuilder c={c} source={source} pool={pool} kwFields={kwFields} />)}
+          {tab === "boolean" && (totalHarvested === 0 ? <p style={{ fontSize: 13, color: c.ink3, fontStyle: "italic" }}>Harvest some terms first.</p> : <BooleanBuilder c={c} source={source} pool={pool} kwFields={kwFields} onFieldChange={setField} onFullText={doFullText} fullTextBusy={fullTextBusy} />)}
+          {tab === "framework" && (totalHarvested === 0 ? <p style={{ fontSize: 13, color: c.ink3, fontStyle: "italic" }}>Harvest some terms first, then drag them into a framework's buckets here.</p> : <FrameworkBuilder c={c} source={source} pool={pool} kwFields={kwFields} onFullText={doFullText} fullTextBusy={fullTextBusy} />)}
         </section>
       </main>
 

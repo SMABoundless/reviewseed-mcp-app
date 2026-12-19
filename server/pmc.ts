@@ -164,7 +164,8 @@ export function pmcRecords(
 
 // ── Fetching ─────────────────────────────────────────────────────────────────
 
-async function esummary(uids: string[]): Promise<Record<string, PmcSummary>> {
+/** The document summaries for PMC numbers (the digits of a PMCID), keyed by number. */
+export async function pmcSummaries(uids: string[]): Promise<Record<string, PmcSummary>> {
   if (!uids.length) return {};
   const r = await ncbiFetch(`${NCBI_BASE}/esummary.fcgi?db=pmc&retmode=json&id=${uids.join(",")}`);
   if (!r.ok) throw new Error(`esummary HTTP ${r.status}`);
@@ -176,27 +177,35 @@ async function esummary(uids: string[]): Promise<Record<string, PmcSummary>> {
   }
 }
 
+// An open article's XML carries its whole body, about 120 KB, so a large page
+// of records with no PubMed twin (an export of what full text adds can ask for
+// 200) is read in parts rather than as one reply of many megabytes.
+const JATS_BATCH = 20;
+
 async function efetchJats(uids: string[]): Promise<Record<string, { abstract: string; keywords: string[] }>> {
-  if (!uids.length) return {};
-  const r = await ncbiFetch(`${NCBI_BASE}/efetch.fcgi?db=pmc&id=${uids.join(",")}`);
-  if (!r.ok) throw new Error(`efetch HTTP ${r.status}`);
-  return parsePmcJats(await r.text());
+  const out: Record<string, { abstract: string; keywords: string[] }> = {};
+  for (let i = 0; i < uids.length; i += JATS_BATCH) {
+    // A part that fails leaves only its own records without an abstract
+    try {
+      const r = await ncbiFetch(`${NCBI_BASE}/efetch.fcgi?db=pmc&id=${uids.slice(i, i + JATS_BATCH).join(",")}`);
+      if (r.ok) Object.assign(out, parsePmcJats(await r.text()));
+    } catch { /* listed from the summary alone */ }
+  }
+  return out;
 }
 
 /** Full records for PMC numbers (the digits of a PMCID), in the order given. */
 export async function pmcFetchByUids(uids: string[]): Promise<Article[]> {
   if (!uids.length) return [];
-  const summaries = await esummary(uids);
+  const summaries = await pmcSummaries(uids);
   const pmids = [...new Set(Object.values(summaries).map(s => s.pubmedId).filter(Boolean))];
   const pubmed = await efetchXml(pmids);
   // PMC's own XML is read for records with no PubMed twin, and for one whose
   // twin PubMed did not return, so that neither is listed without an abstract.
   const alone = uids.filter(u => summaries[u] && !pubmed[summaries[u].pubmedId]);
-  // Its abstract and keywords are extras: a failure here must not cost the
-  // page its records, so the record is listed from its summary alone.
-  let jats: Record<string, { abstract: string; keywords: string[] }> = {};
-  try { jats = await efetchJats(alone); } catch { /* listed without an abstract */ }
-  return pmcRecords(uids, summaries, pubmed, jats);
+  // Its abstract and keywords are extras: a failure there must not cost the
+  // page its records, so such a record is listed from its summary alone.
+  return pmcRecords(uids, summaries, pubmed, await efetchJats(alone));
 }
 
 export async function pmcSearch(term: string, page: number, pageSize: number): Promise<SearchResult> {

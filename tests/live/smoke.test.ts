@@ -17,6 +17,7 @@ import { ericSearch } from "../../server/eric.js";
 import { ctSearch } from "../../server/trials.js";
 import { meshVocabSearch, meshVocabDetails } from "../../server/mesh.js";
 import { runSnowball } from "../../server/snowball-run.js";
+import { compareFullText, fullTextPage } from "../../server/full-text-run.js";
 
 const TIMEOUT = 30_000;
 
@@ -95,4 +96,21 @@ test("OpenAlex: a PubMed record still resolves by PMID and yields cited and citi
   assert.ok((seed.citing ?? 0) > 200, "expected PubMed-indexed citing records");
   assert.equal(r.articles.length, 3);
   assert.ok(r.articles.every(a => /^\d+$/.test(a.pmid) && r.snowball.links[a.pmid]), "each record returned carries its links");
+});
+
+// The history server, elink's neighbor_history and the [sb] and [pmid] ranges
+// are what the full-text report rests on; a change to any of them shows here.
+test("NCBI history server: a full-text comparison still matches PubMed Central to PubMed", { timeout: 60_000 }, async () => {
+  const pubmed = '"semaglutide"[tiab] AND ("gallstones"[tiab] OR "cholelithiasis"[tiab])';
+  const pmc = '"semaglutide"[tiab] AND ("gallstones"[body] OR "cholelithiasis"[body])';
+  const r = await compareFullText(pubmed, pmc);
+  assert.ok(r.pmcTotal > r.pubmedTotal, "expected full text to find more than title and abstract");
+  assert.ok(r.overlap !== null && r.overlap > 0, "expected some records found by both");
+  assert.ok(r.added !== null && r.added > 0, "expected records added by full text");
+  assert.equal(r.overlap! + r.added!, r.pmcTotal);
+  assert.equal(r.listed, "added");
+  assert.ok(r.history, "expected a saved set of added records");
+  const page = await fullTextPage(r.history!, 1, 3);
+  assert.equal(page.length, 3);
+  assert.ok(page.every(a => /^PMC\d+$/.test(a.pmid) && a.title.length > 0), "expected PubMed Central records");
 });
