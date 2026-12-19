@@ -34,6 +34,7 @@ import type { LookupResult } from "../server/lookup.js";
 import type { SnowballResult } from "../server/snowball-run.js";
 import { laterVersion, OPENALEX_REFERENCE } from "../server/snowball.js";
 import { fullTextCautions, fullTextMethods, fullTextSummary, type FullTextFacts } from "../server/full-text.js";
+import { jatsPassages, passagesNote } from "../server/passages.js";
 import { PUBMED_FIELDS } from "../server/pubmed.js";
 import { PMC_COVERAGE_NOTE, PMC_FIELDS } from "../server/pmc-syntax.js";
 import { CT_ADV_FIELDS } from "../server/trials.js";
@@ -182,6 +183,18 @@ const FULL_TEXT_ARGS = {
   booleanOpts: { kwOp: "OR", vocabOp: "OR", joinOp: "AND" },
 };
 
+// Where "gallstones" matched in a made-up open article, run through the
+// shared passage finder so the preview shows what the tool would give
+const PASSAGE_XML = `<article><front><article-meta><title-group><article-title>Semaglutide and the gallbladder</article-title></title-group>
+<kwd-group><kwd>GLP-1 receptor agonists</kwd><kwd>Gallstones</kwd></kwd-group></article-meta></front><body>
+<sec><title>Results</title><p>Over 68 weeks, ${"weight fell steadily in the treated group while appetite and food intake were recorded at every visit; ".repeat(2)}gallstones were reported in 2.6% of participants on semaglutide and 1.2% on placebo, most within the first year.</p>
+<p>Two further participants had gallstones found on imaging.</p></sec>
+<sec><title>Adverse events</title><p>Acute cholecystitis followed gallstones in one case.</p></sec></body></article>`;
+const PASSAGES = (() => {
+  const f = jatsPassages(PASSAGE_XML, ["gallstones"]);
+  return { pmcid: "PMC1", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC1/", ...f, note: passagesNote(f) };
+})();
+
 const FIELDS: Record<Source, AdvField[]> = { pubmed: PUBMED_FIELDS, pmc: PMC_FIELDS, eric: ERIC_ADV_FIELDS, trials: CT_ADV_FIELDS };
 
 const VOCAB_ROWS: Record<"mesh" | "eric", VocabRow[]> = {
@@ -218,10 +231,12 @@ const ANSWERS = {
   reviewseed_search: SEARCH,
   reviewseed_author_search: SEARCH,
   reviewseed_lookup: LOOKUP,
-  // Snowballing is PubMed only, so there is one answer whatever the call says
+  // Snowballing returns PubMed records whatever list the seeds came from
   reviewseed_snowball: { pubmed: SNOWBALL },
   // Every page of the comparison returns the same made-up records
   reviewseed_full_text_adds: { pmc: FULL_TEXT },
+  // One made-up article answers for every record
+  reviewseed_pmc_passages: { any: PASSAGES },
   reviewseed_advanced_search: FIELDS,
   reviewseed_vocab_search: { mesh: { rows: VOCAB_ROWS.mesh }, eric: { rows: VOCAB_ROWS.eric } },
   reviewseed_vocab_details: VOCAB_DETAILS,
@@ -321,6 +336,7 @@ const HOST_SCRIPT = `
     }
     if (name === "reviewseed_snowball") return table.pubmed;
     if (name === "reviewseed_full_text_adds") return table.pmc;
+    if (name === "reviewseed_pmc_passages") return { ...table.any, pmcid: args.pmcid, url: "https://pmc.ncbi.nlm.nih.gov/articles/" + args.pmcid + "/" };
     return table[args.source || args.vocab] || null;
   }
 

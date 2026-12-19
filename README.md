@@ -47,8 +47,8 @@ When Claude calls the `reviewseed_open` tool, the host renders the ReviewSeed UI
 
 1. **Search** PubMed, PubMed Central (the only source that searches full text), ClinicalTrials.gov, or ERIC — or **paste a reference list** (PMIDs/DOIs, PMCIDs, EJ/ED numbers, NCT ids), or build a **field-specific Advanced Search**
 2. **Explore the vocabulary** directly — search MeSH or the ERIC Thesaurus by heading OR synonym, expand a row for its scope note, entry terms, and broader/narrower hierarchy
-3. **See what full text adds**: run a PubMed Central search beside the same search in PubMed and list only the records PubMed Central found, ready to export for screening
-4. **Snowball** from PubMed records you trust: the records they cite and the records that cite them, the best-connected first
+3. **See what full text adds**: run a PubMed Central search beside the same search in PubMed and list only the records PubMed Central found, ready to export for screening; on any PubMed Central record, see **where it matched**, the passages around each full-text keyword
+4. **Snowball** from PubMed or PubMed Central records you trust: the PubMed records they cite and the ones that cite them, the best-connected first
 5. **Harvest** MeSH headings, ERIC descriptors, and author keywords from selected records
 6. **Build a search string** with the Boolean Builder or one of ten frameworks (PICO, PICOS, PECO, SPICE, CIMO, SPIDER, PICo, PCC, ECLIPSE, PIRD) or a Custom builder
 7. **Copy or run** the finished string directly in the source database
@@ -69,8 +69,9 @@ Claude / Host
     └─ UI calls (via app bridge) — or Claude calls these directly, no UI required:
             ├─ reviewseed_search            → esearch/efetch (PubMed) · Solr (ERIC) · v2 API (Trials)
             ├─ reviewseed_lookup             → resolve pasted PMIDs/DOIs/EJ-ED/NCT/titles
-            ├─ reviewseed_snowball           → citation links (OpenAlex) for up to 50 PMIDs → ranked PubMed records
+            ├─ reviewseed_snowball           → citation links (OpenAlex) for up to 50 PMIDs or PMCIDs → ranked PubMed records
             ├─ reviewseed_full_text_adds     → the same search in PubMed Central and PubMed, matched by NCBI's links
+            ├─ reviewseed_pmc_passages       → one PubMed Central article's text → where its full-text keywords matched
             ├─ reviewseed_advanced_search    → field-specific query builder + optional run
             ├─ reviewseed_vocab_search       → MeSH (NLM SPARQL) / ERIC Thesaurus synonym search
             ├─ reviewseed_vocab_details      → scope note, entry terms, broader/narrower
@@ -96,8 +97,9 @@ Claude / Host
 | `reviewseed_open` | Claude | Opens the UI in the host |
 | `reviewseed_search` | UI or Claude | Search PubMed / PubMed Central / ERIC / ClinicalTrials.gov. A PubMed Central result carries `coverageNote` and `openInPmc`. `detail: "brief"` drops abstracts for roughly a quarter of the size (also on lookup, advanced search and author search) |
 | `reviewseed_lookup` | UI or Claude | Resolve pasted citations to records. Anything that produced no record comes back in `unmatched`: an identifier the source has no record for, or an entry with no identifier it accepts |
-| `reviewseed_snowball` | UI or Claude | Snowball from up to 50 PubMed records: the works they cite and the works that cite them, read from OpenAlex, ranked by how many of the seeds each is linked to and returned as ordinary PubMed records. Reports seeds OpenAlex does not hold, seeds whose citing list was cut, and a methods paragraph |
+| `reviewseed_snowball` | UI or Claude | Snowball from up to 50 PubMed or PubMed Central records (PMIDs or PMCIDs): the works they cite and the works that cite them, read from OpenAlex, ranked by how many of the seeds each is linked to and returned as ordinary PubMed records. Reports seeds OpenAlex does not hold, seeds whose citing list was cut, and a methods paragraph |
 | `reviewseed_full_text_adds` | UI or Claude | Runs a search in PubMed Central with keywords in full text and in PubMed with keywords in title and abstract, and lists the PubMed Central records the PubMed search misses, a page at a time, with a summary, cautions and a methods paragraph. `keywordsInFullText` chooses which keywords go to full text |
+| `reviewseed_pmc_passages` | UI or Claude | Reads one PubMed Central article's text and shows where a search's full-text keywords matched: how often each occurs, and the first three passages around it with the part of the article each is in. Only where the publisher lets PubMed Central give the text out |
 | `reviewseed_advanced_search` | UI or Claude | List field options, or assemble + run a multi-row field query |
 | `reviewseed_vocab_search` | UI or Claude | Search MeSH / ERIC Thesaurus by heading or synonym |
 | `reviewseed_vocab_details` | UI or Claude | Scope note, entry terms, broader/narrower for a heading. Works from the label alone; an empty scope note says why |
@@ -142,6 +144,8 @@ server/
                         summary, cautions and methods paragraph. Shared with the website
   full-text-run.ts      one comparison on NCBI's history server: both searches, the links between
                         them, and the PubMed Central records left over
+  passages.ts           where a full-text keyword matched in one PubMed Central article, read from
+                        its XML with a small tag walker; pure. Shared with the website
   snowball-run.ts       one snowballing: links -> ranking -> the top candidates fetched from
                         PubMed, so they come back as ordinary records with MeSH
   lookup.ts             which pasted references produced no record, and why — not-found vs.
@@ -166,7 +170,7 @@ server/
                         strings a human pastes, never executed here, so the caveat travels with them
   instructions.ts       what a client reads on connecting: the sources, the usual path and which
                         tool is for what. Names every tool, under 2,000 characters
-server.ts               registers all 21 tools + the UI resource
+server.ts               registers all 22 tools + the UI resource
 main.ts                 HTTP (Express) / stdio entry point + REST fallback (/api/search, /api/lookup, /api/vocab)
 src/mcp-app.tsx          the React UI (source switcher, 4 input modes, vocab explorer, both builders)
 ```
@@ -334,8 +338,10 @@ above the results and beside a built query.
   in PubMed; those carry the PMID in `pubmedId`, and their abstract, MeSH headings, author keywords and publication
   types are read from the PubMed record, since PMC's own XML has no MeSH. A record PubMed Central holds on its own
   is read from PMC's XML: abstract and author keywords, no headings.
-- **Full text is searched, never downloaded or shown.** E-utilities is one of the routes PMC approves for automated
-  use. Article licences vary, and nothing here redistributes an article.
+- **Full text is searched, and read one article at a time only on request.** E-utilities is one of the routes PMC
+  approves for automated use. Searches never fetch article text. **Where it matched** (below) reads one article
+  when a reader asks, and shows a few passages from it with a link to the article; nothing fetches text in bulk, and
+  nothing here redistributes an article. Article licences vary.
 - **Field tags.** A keyword is searched in title and abstract (`[tiab]`) unless it is set to full text (`[body]`),
   one keyword at a time. The builder never writes a keyword with no tag, because PMC's All Fields also searches
   reference lists: a term matches every article that merely cites a paper with that term in its title.
@@ -375,11 +381,30 @@ keyword when none is; `keywordsInFullText` overrides that. No date or other limi
 The summary, cautions and methods paragraph come from `server/full-text.ts`, pinned for both repos by
 `tests/fixtures/full-text-parity.json`.
 
+### Where it matched
+
+On a PubMed Central list from a search with keywords in full text (tagged `[body]` or `[tw]`), each record has a
+**Where it matched** button; `reviewseed_pmc_passages` does the same for Claude. It reads that one article's XML
+through E-utilities and shows, for each full-text keyword, how often it occurs and the first three passages around it
+(at most one a paragraph), each labelled with the part of the article it is in.
+
+- **What is read.** The title, abstract, keywords, the body's paragraphs and the captions of figures and tables:
+  what PubMed Central's `[body]` search reads. Not the reference list, which `[body]` leaves out too (checked December
+  2026: a word found only in an article's references does not retrieve it; words only in its abstract or keywords do).
+- **Matching.** Any case, spaces and hyphens alike between words, a trailing `*` for any ending, whole words otherwise.
+  A keyword not found is named, with the likely reasons: a table, supplementary material, or another form of the word.
+- **Withheld text.** NCBI gives out an article's text only when its publisher allows it; otherwise its XML says so,
+  and the box says the passage cannot be shown and links to the article.
+- **Never in bulk.** One article per click; the list itself never fetches text.
+
+The finder is `server/passages.ts`, pinned for both repos by `tests/fixtures/passages-parity.json`.
+
 ### Snowballing
 
-`reviewseed_snowball` takes up to 50 PMIDs as seeds and returns the PubMed records they cite (backward) and the
-PubMed records that cite them (forward), ranked by how many of the seeds each is linked to; ties go to the record with
-more links, then the more cited. In the panel, tick records on a PubMed list and press **Snowball from N**. The
+`reviewseed_snowball` takes up to 50 seeds, as PMIDs or as PMCIDs for PubMed Central records, and returns the PubMed
+records they cite (backward) and the PubMed records that cite them (forward), ranked by how many of the seeds each is
+linked to; ties go to the record with more links, then the more cited. In the panel, tick records on a PubMed or
+PubMed Central list and press **Snowball from N**. The
 candidates are ordinary records with MeSH headings and keywords, so they are harvested like any others, and each says
 how it is linked ("cited by seeds 1 and 4; cites seed 2"). **Back to the seeds** returns to the list it was run from.
 
@@ -388,7 +413,12 @@ how it is linked ("cited by seeds 1 and 4; cites seed 2"). **Back to the seeds**
 - **PubMed only.** A candidate is taken only if it has a PubMed record, because that is where its MeSH headings come
   from. Books, theses, preprints and journals PubMed does not index are left out. `snowball.citedNotInPubmed` counts
   the cited works dropped for that reason (they were never candidates); `snowball.notReturnedByPubmed` is a different
-  count, the ranked candidates PubMed returned no record for. ERIC and ClinicalTrials.gov records cannot be snowballed. A PubMed Central record that is also in PubMed can be, by its `pubmedId`; the panel's Snowball button is on PubMed results only.
+  count, the ranked candidates PubMed returned no record for. ERIC and ClinicalTrials.gov records cannot be snowballed.
+- **From PubMed Central.** A PubMed Central record is a seed by its PMCID, which OpenAlex resolves as readily as a PMID
+  (60 of 60 in a test in December 2026, one of them with no PMID), so records PubMed does not hold can be seeds too.
+  The candidates are PubMed records all the same: the panel shows them as a PubMed list, and **Back to the seeds**
+  returns to the PubMed Central list. A seed is never listed as a candidate under its PMID, and the methods paragraph
+  names the seeds as PubMed Central records.
 - **Heavily cited seeds are cut.** Up to 1,000 citing records are read for each seed, the most cited first
   (`citationsPerSeed`; `citingOrder: "newest"` takes the newest instead). This is the OpenAlex MCP app's default too:
   a lower one, taken most cited first, leaves out the newest citing records. `snowball.notes` names the seeds cut.

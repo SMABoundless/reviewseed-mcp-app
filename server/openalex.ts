@@ -34,7 +34,7 @@ const KEY_HINT = OPENALEX_API_KEY
 
 interface OpenAlexWork {
   id: string;
-  ids?: { pmid?: string };
+  ids?: { pmid?: string; pmcid?: string };
   title?: string | null;
   publication_year?: number | null;
   cited_by_count?: number;
@@ -47,6 +47,13 @@ interface OpenAlexList {
 
 const shortId = (id: string): string => id.slice(id.lastIndexOf("/") + 1);
 const pmidOf = (w: OpenAlexWork): string => (w.ids?.pmid ?? "").match(/(\d+)\s*$/)?.[1] ?? "";
+// OpenAlex gives a PMCID as a link ending in its digits, without the letters
+const pmcidOf = (w: OpenAlexWork): string => {
+  const digits = (w.ids?.pmcid ?? "").match(/(\d+)\/?\s*$/)?.[1];
+  return digits ? `PMC${digits}` : "";
+};
+/** A seed given as a PubMed Central record: PMC and digits. */
+export const isPmcid = (id: string): boolean => /^PMC\d+$/.test(id);
 
 async function openalexList(query: string, attempt = 0): Promise<OpenAlexList> {
   await limit();
@@ -100,6 +107,7 @@ async function readAll(filter: string, extra: string, max: number): Promise<{ wo
 export interface SnowballSeed {
   /** The seed's number, from 1, in the order given */
   n: number;
+  /** The seed as given: a PMID, or a PMCID (PMC and digits) for a PubMed Central record */
   pmid: string;
   /** False when OpenAlex has no record for this PMID */
   found: boolean;
@@ -121,12 +129,20 @@ export interface SnowballLinks {
   read: (SeedLinks | null)[];
   /** Works in the seeds' reference lists with no PubMed record, counted once each */
   backwardNotInPubmed: number;
+  /**
+   * The PMIDs of the seeds given by PMCID, as OpenAlex holds them, so a seed
+   * is never listed as a candidate under its other id
+   */
+  seedPmids: string[];
   /** List requests made */
   requests: number;
 }
 
 /**
- * The citation links of up to 50 PubMed records, read from OpenAlex.
+ * The citation links of up to 50 records, read from OpenAlex. A seed is a
+ * PMID, or a PMCID for a PubMed Central record (OpenAlex finds those by
+ * PMCID as readily as by PMID: 60 of 60 in a test on 2026-12-19, one of them
+ * with no PMID at all).
  *
  * Backward links come from each seed's own reference list, so they cost one
  * request for every 200 cited works across all the seeds. Forward links are
@@ -134,26 +150,33 @@ export interface SnowballLinks {
  * citing work cites: one request per seed for every 200 citing works taken.
  */
 export async function openalexSnowballLinks(
-  pmids: string[],
+  seedIds: string[],
   options: { direction: Direction; citationsPerSeed: number; citingOrder: CitingOrder },
 ): Promise<SnowballLinks> {
   let requests = 0;
   const backward = options.direction !== "forward";
   const forward = options.direction !== "backward";
 
-  // The seeds themselves, with their reference lists
-  const byPmid = new Map<string, OpenAlexWork>();
-  for (let i = 0; i < pmids.length; i += SEEDS_PER_FILTER) {
-    const r = await openalexList(`filter=pmid:${pmids.slice(i, i + SEEDS_PER_FILTER).join("|")}&per_page=${OPENALEX_PAGE}&select=id,ids,title,publication_year,cited_by_count,referenced_works`);
-    requests++;
-    for (const w of r.results ?? []) {
-      const pmid = pmidOf(w);
-      const have = byPmid.get(pmid);
-      // Two OpenAlex works can carry one PMID; the more cited is the fuller record
-      if (pmid && (!have || (w.cited_by_count ?? 0) > (have.cited_by_count ?? 0))) byPmid.set(pmid, w);
+  // The seeds themselves, with their reference lists: PMIDs and PMCIDs are
+  // asked for apart, each with its own filter
+  const byId = new Map<string, OpenAlexWork>();
+  for (const [field, ids, idOf] of [
+    ["pmid", seedIds.filter(p => !isPmcid(p)), pmidOf],
+    ["pmcid", seedIds.filter(isPmcid), pmcidOf],
+  ] as const) {
+    for (let i = 0; i < ids.length; i += SEEDS_PER_FILTER) {
+      const r = await openalexList(`filter=${field}:${ids.slice(i, i + SEEDS_PER_FILTER).join("|")}&per_page=${OPENALEX_PAGE}&select=id,ids,title,publication_year,cited_by_count,referenced_works`);
+      requests++;
+      for (const w of r.results ?? []) {
+        const id = idOf(w);
+        const have = byId.get(id);
+        // Two OpenAlex works can carry one id; the more cited is the fuller record
+        if (id && (!have || (w.cited_by_count ?? 0) > (have.cited_by_count ?? 0))) byId.set(id, w);
+      }
     }
   }
-  const works = pmids.map(p => byPmid.get(p) ?? null);
+  const works = seedIds.map(p => byId.get(p) ?? null);
+  const seedPmids = seedIds.filter(isPmcid).map(p => byId.get(p)).map(w => (w ? pmidOf(w) : "")).filter(Boolean);
   const found = works.filter((w): w is OpenAlexWork => w !== null);
 
   // Backward: which of the cited works PubMed holds
@@ -177,10 +200,10 @@ export async function openalexSnowballLinks(
   // Forward: a seed at a time
   const seeds: SnowballSeed[] = [];
   const read: (SeedLinks | null)[] = [];
-  for (let i = 0; i < pmids.length; i++) {
+  for (let i = 0; i < seedIds.length; i++) {
     const w = works[i];
     if (!w) {
-      seeds.push({ n: i + 1, pmid: pmids[i], found: false, title: "", year: null, references: null, referencesInPubmed: null, citing: null, cut: false });
+      seeds.push({ n: i + 1, pmid: seedIds[i], found: false, title: "", year: null, references: null, referencesInPubmed: null, citing: null, cut: false });
       read.push(null);
       continue;
     }
@@ -201,12 +224,12 @@ export async function openalexSnowballLinks(
       }
     }
     seeds.push({
-      n: i + 1, pmid: pmids[i], found: true, title: w.title ?? "", year: w.publication_year ?? null,
+      n: i + 1, pmid: seedIds[i], found: true, title: w.title ?? "", year: w.publication_year ?? null,
       references: refs.length, referencesInPubmed: back ? back.length : null,
       citing, cut: citing != null && citing > options.citationsPerSeed,
     });
     read.push({ backward: back, forward: fwd });
   }
 
-  return { seeds, read, backwardNotInPubmed: backward ? Math.max(0, citedInAll - cited.size) : 0, requests };
+  return { seeds, read, backwardNotInPubmed: backward ? Math.max(0, citedInAll - cited.size) : 0, seedPmids, requests };
 }

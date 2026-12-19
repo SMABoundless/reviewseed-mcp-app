@@ -8,9 +8,11 @@
 // snowball-parity.json. Change the fixture first, then both copies.
 //
 // Everything here is pure: the links are read elsewhere (server/openalex.ts
-// here, the page's own fetch on the website) and handed in. Records are
+// here, the page's own fetch on the website) and handed in. Candidates are
 // named by PMID throughout, because a candidate is only of use to ReviewSeed
-// if PubMed holds it: that is where its MeSH headings come from.
+// if PubMed holds it: that is where its MeSH headings come from. A seed can
+// also be a PubMed Central record, named by its PMCID (2026-12-19); the
+// candidates it leads to are still PubMed records.
 //
 // The ranking follows the snowballing in the OpenAlex and Semantic Scholar
 // MCP apps, so the three order candidates the same way.
@@ -161,6 +163,11 @@ export interface SnowballFacts {
   seeds: number;
   /** Seeds the citation source has no record for */
   seedsNotFound: number;
+  /**
+   * Of the seeds found, those given as PubMed Central records (by PMCID).
+   * Absent or 0 when every seed was a PubMed record.
+   */
+  pmcSeeds?: number;
   /** Candidates the seeds cite, and candidates citing the seeds; a record can be both */
   backward: number;
   forward: number;
@@ -200,8 +207,12 @@ export function snowballMethods(f: SnowballFacts): string {
   const missing = f.seedsNotFound > 0
     ? ` OpenAlex had no record for ${num(f.seedsNotFound)} further seed${f.seedsNotFound === 1 ? "" : "s"}.`
     : "";
+  const pmc = Math.min(f.pmcSeeds ?? 0, read);
+  const from = pmc === 0 ? `${num(read)} PubMed record${read === 1 ? "" : "s"}`
+    : pmc === read ? `${num(read)} PubMed Central record${read === 1 ? "" : "s"}`
+    : `${records(read)} (${num(read - pmc)} from PubMed and ${num(pmc)} from PubMed Central)`;
   const sentences = [
-    `Citation searching was carried out on ${day} using citation data from OpenAlex (https://openalex.org), starting from ${num(read)} PubMed record${read === 1 ? "" : "s"}.${missing}`,
+    `Citation searching was carried out on ${day} using citation data from OpenAlex (https://openalex.org), starting from ${from}.${missing}`,
   ];
   if (f.direction !== "forward") {
     const dropped = f.backwardNotInPubmed > 0 ? `; ${num(f.backwardNotInPubmed)} further cited work${f.backwardNotInPubmed === 1 ? " has" : "s have"} no PubMed record` : "";

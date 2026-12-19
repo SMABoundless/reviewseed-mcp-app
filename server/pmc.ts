@@ -194,6 +194,19 @@ async function efetchJats(uids: string[]): Promise<Record<string, { abstract: st
   return out;
 }
 
+/**
+ * One article's XML, as NCBI gives it out: the whole text when its publisher
+ * allows that, otherwise its front matter and a comment saying the text is
+ * withheld. Fetched only when a reader asks where a keyword matched; never in
+ * bulk.
+ */
+export async function pmcArticleXml(pmcid: string): Promise<string> {
+  const uid = toPmcid(pmcid).slice(3);
+  const r = await ncbiFetch(`${NCBI_BASE}/efetch.fcgi?db=pmc&id=${uid}`);
+  if (!r.ok) throw new Error(`efetch HTTP ${r.status}`);
+  return r.text();
+}
+
 /** Full records for PMC numbers (the digits of a PMCID), in the order given. */
 export async function pmcFetchByUids(uids: string[]): Promise<Article[]> {
   if (!uids.length) return [];

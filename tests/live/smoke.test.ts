@@ -18,6 +18,8 @@ import { ctSearch } from "../../server/trials.js";
 import { meshVocabSearch, meshVocabDetails } from "../../server/mesh.js";
 import { runSnowball } from "../../server/snowball-run.js";
 import { compareFullText, fullTextPage } from "../../server/full-text-run.js";
+import { pmcArticleXml } from "../../server/pmc.js";
+import { jatsPassages } from "../../server/passages.js";
 
 const TIMEOUT = 30_000;
 
@@ -96,6 +98,30 @@ test("OpenAlex: a PubMed record still resolves by PMID and yields cited and citi
   assert.ok((seed.citing ?? 0) > 200, "expected PubMed-indexed citing records");
   assert.equal(r.articles.length, 3);
   assert.ok(r.articles.every(a => /^\d+$/.test(a.pmid) && r.snowball.links[a.pmid]), "each record returned carries its links");
+});
+
+// PMC9302215 is an open article with PMID 35892125. Costs two OpenAlex list
+// requests when read backward only.
+test("OpenAlex: a PubMed Central record still resolves by PMCID, and is never its own candidate", { timeout: TIMEOUT }, async () => {
+  const r = await runSnowball(["PMC9302215"], { direction: "backward", citationsPerSeed: 200, citingOrder: "most_cited", minSeeds: 1, limit: 3 });
+  assert.ok(!("error" in r), `unexpected error: ${"error" in r ? r.error : ""}`);
+  if ("error" in r) return;
+  assert.equal(r.snowball.seeds[0].pmid, "PMC9302215");
+  assert.equal(r.snowball.seeds[0].found, true);
+  assert.ok(r.articles.length > 0, "expected cited PubMed records");
+  assert.ok(!r.articles.some(a => a.pmid === "35892125"), "the seed's own PMID is not a candidate");
+  assert.match(r.snowball.methods, /starting from 1 PubMed Central record\./);
+});
+
+// efetch db=pmc still gives out an open article's body, and still says so
+// when a publisher withholds it; the passages rest on both
+test("PubMed Central: an open article's text still yields passages; a withheld one still says so", { timeout: TIMEOUT }, async () => {
+  const open = jatsPassages(await pmcArticleXml("PMC9302215"), ["trauma*"]);
+  assert.equal(open.status, "ok");
+  assert.ok((open.counts["trauma*"] ?? 0) > 3, "expected the keyword in the article's text");
+  assert.ok(open.passages.length > 0 && open.passages.some(p => p.section && p.section !== "Title"), "expected passages from titled sections");
+  const closed = jatsPassages(await pmcArticleXml("PMC2000000"), ["the"]);
+  assert.equal(closed.status, "not-allowed");
 });
 
 // The history server, elink's neighbor_history and the [sb] and [pmid] ranges
