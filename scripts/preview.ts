@@ -33,8 +33,9 @@ import { ERIC_ADV_FIELDS } from "../server/eric.js";
 import type { LookupResult } from "../server/lookup.js";
 import type { SnowballResult } from "../server/snowball-run.js";
 import { laterVersion, OPENALEX_REFERENCE } from "../server/snowball.js";
+import { fullTextCautions, fullTextMethods, fullTextSummary, type FullTextFacts } from "../server/full-text.js";
 import { PUBMED_FIELDS } from "../server/pubmed.js";
-import { PMC_FIELDS } from "../server/pmc-syntax.js";
+import { PMC_COVERAGE_NOTE, PMC_FIELDS } from "../server/pmc-syntax.js";
 import { CT_ADV_FIELDS } from "../server/trials.js";
 import type { AdvField, Article, SearchResult, Source, VocabDetails, VocabRow } from "../server/types.js";
 
@@ -155,6 +156,32 @@ const SNOWBALL: SnowballResult = {
   },
 };
 
+// What full text adds to a made-up search: the PubMed Central records listed
+// above, with the counts of the semaglutide and gallstones example.
+const FULL_TEXT_FACTS: FullTextFacts = {
+  date: "2026-12-19", keywords: 2, fullText: ["gallstones", "cholelithiasis"],
+  pmcTotal: 265, pubmedTotal: 41, overlap: 28, added: 237, addedInPubmed: 235, notInPubmed: 2, unlinked: 0,
+  snippets: { pubmed: 0, pmc: 0 },
+};
+const PMC_QUERY = '"semaglutide"[tiab] AND ("gallstones"[body] OR "cholelithiasis"[body])';
+const FULL_TEXT = {
+  summary: fullTextSummary(FULL_TEXT_FACTS),
+  cautions: fullTextCautions(FULL_TEXT_FACTS),
+  methods: fullTextMethods(FULL_TEXT_FACTS),
+  pmcQuery: PMC_QUERY,
+  pubmedQuery: '"semaglutide"[tiab] AND ("gallstones"[tiab] OR "cholelithiasis"[tiab])',
+  keywordsInFullText: "as-set", fullTextKeywords: FULL_TEXT_FACTS.fullText,
+  pmcTotal: 265, pubmedTotal: 41, overlap: 28, added: 237, addedInPubmed: 235, notInPubmed: 2,
+  listed: "added", total: 237, page: 1, pageSize: 10,
+  articles: pmcArticles,
+  coverageNote: PMC_COVERAGE_NOTE,
+};
+const FULL_TEXT_ARGS = {
+  pool: { keywords: ["semaglutide", "gallstones", "cholelithiasis"], mesh: [], eric: [], queries: [], ericQueries: [], ctQueries: [], pmcQueries: [] },
+  kwFields: { gallstones: "body", cholelithiasis: "body" },
+  booleanOpts: { kwOp: "OR", vocabOp: "OR", joinOp: "AND" },
+};
+
 const FIELDS: Record<Source, AdvField[]> = { pubmed: PUBMED_FIELDS, pmc: PMC_FIELDS, eric: ERIC_ADV_FIELDS, trials: CT_ADV_FIELDS };
 
 const VOCAB_ROWS: Record<"mesh" | "eric", VocabRow[]> = {
@@ -193,6 +220,8 @@ const ANSWERS = {
   reviewseed_lookup: LOOKUP,
   // Snowballing is PubMed only, so there is one answer whatever the call says
   reviewseed_snowball: { pubmed: SNOWBALL },
+  // Every page of the comparison returns the same made-up records
+  reviewseed_full_text_adds: { pmc: FULL_TEXT },
   reviewseed_advanced_search: FIELDS,
   reviewseed_vocab_search: { mesh: { rows: VOCAB_ROWS.mesh }, eric: { rows: VOCAB_ROWS.eric } },
   reviewseed_vocab_details: VOCAB_DETAILS,
@@ -219,6 +248,7 @@ const PAGES: Record<string, Page> = {
   "search-failed": { tool: "reviewseed_search", args: { source: "pubmed", query: "burnout" }, result: { error: "PubMed search failed: 429 Too Many Requests" } },
   lookup: { tool: "reviewseed_lookup", args: { source: "pubmed", text: "30567700\n30567701\n30567702\n99999999\nPlaceholder A. An article nobody wrote. 2019." }, result: LOOKUP.pubmed },
   snowball: { tool: "reviewseed_snowball", args: { pmids: ["30567700", "30567706", "99999999"] }, result: SNOWBALL },
+  "full-text-adds": { tool: "reviewseed_full_text_adds", args: FULL_TEXT_ARGS, result: FULL_TEXT },
   "advanced-search": {
     tool: "reviewseed_advanced_search",
     args: { source: "pubmed", rows: [{ field: "ti", value: "burnout" }, { field: "pt", value: "Randomized Controlled Trial", op: "AND" }] },
@@ -290,6 +320,7 @@ const HOST_SCRIPT = `
       return { query: rows.map((r, i) => (i ? (r.op || "AND") + " " : "") + r.value + "[" + r.field + "]").join(" ") };
     }
     if (name === "reviewseed_snowball") return table.pubmed;
+    if (name === "reviewseed_full_text_adds") return table.pmc;
     return table[args.source || args.vocab] || null;
   }
 

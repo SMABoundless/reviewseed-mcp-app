@@ -5,6 +5,7 @@ import { test, before, after, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { startHarness, payload, type Harness } from "../helpers/harness.js";
 import { SNOWBALL_MAX_SEEDS } from "../../server/snowball-run.js";
+import { installFakeNcbi, type FakeNcbi } from "../helpers/fake-ncbi.js";
 import {
   installMockFetch, esearchJson, esearchErrorJson, efetchXml, efetchXmlWithBooks, ericJson, ctJson,
   pmcSummaryJson, pmcJatsXml,
@@ -34,6 +35,7 @@ test("exposes exactly the expected tool set", async () => {
     "reviewseed_crosswalk",
     "reviewseed_evidence_map",
     "reviewseed_export_records",
+    "reviewseed_full_text_adds",
     "reviewseed_hedges",
     "reviewseed_lint_query",
     "reviewseed_lookup",
@@ -65,10 +67,10 @@ test("the server introduces itself: every tool is named in its instructions", as
   assert.ok(instructions.length < 2000, `${instructions.length} characters`);
 });
 
-test("open/search/lookup/advanced_search/snowball share one UI resourceUri; the rest are headless", async () => {
+test("open/search/lookup/advanced_search/snowball/full_text_adds share one UI resourceUri; the rest are headless", async () => {
   const { tools } = await h.client.listTools();
   const uiFor = (n: string) => (tools.find(t => t.name === n) as any)?._meta?.ui?.resourceUri;
-  const shared = ["reviewseed_open", "reviewseed_search", "reviewseed_lookup", "reviewseed_advanced_search", "reviewseed_snowball"];
+  const shared = ["reviewseed_open", "reviewseed_search", "reviewseed_lookup", "reviewseed_advanced_search", "reviewseed_snowball", "reviewseed_full_text_adds"];
   for (const n of shared) {
     assert.equal(uiFor(n), "ui://reviewseed/mcp-app.html", `${n} should render into the shared panel`);
   }
@@ -83,7 +85,7 @@ test("every tool is annotated read-only, and says whether it reaches an outside 
     "reviewseed_search", "reviewseed_lookup", "reviewseed_advanced_search", "reviewseed_vocab_search",
     "reviewseed_vocab_details", "reviewseed_author_search", "reviewseed_compare_queries",
     "reviewseed_terminology_drift", "reviewseed_evidence_map", "reviewseed_validate_recall",
-    "reviewseed_snowball",
+    "reviewseed_snowball", "reviewseed_full_text_adds",
   ]);
   for (const t of tools) {
     assert.equal(t.annotations?.readOnlyHint, true, `${t.name} should be read-only`);
@@ -1546,4 +1548,85 @@ test("compare_queries on pmc runs a full-text rung in place of All Fields", asyn
   assert.ok(!labels.some((l: string) => /all fields/i.test(l)), "All Fields also searches reference lists in PMC");
   assert.ok(r.skipped.some((s: any) => /reference lists/.test(s.reason)));
   assert.match(r.coverageNote, /about 28% of PubMed/);
+});
+
+// ── What full text adds ─────────────────────────────────────────────────────
+// Against the fake NCBI, which works out the record sets. The harness keeps
+// one server for the whole file, and a comparison is kept by the strings it
+// compares, so each test uses its own keywords.
+const ftPool = (keywords: string[], mesh: string[] = []) =>
+  ({ keywords, mesh, eric: [], queries: [], ericQueries: [], ctQueries: [], pmcQueries: [] });
+const FT_RECORDS = [
+  { uid: "301", pmid: "3001" }, { uid: "302", pmid: "3002" }, { uid: "303", pmid: "3003" }, { uid: "304" },
+];
+let fake: FakeNcbi | undefined;
+afterEach(() => { fake?.restore(); fake = undefined; });
+
+test("full_text_adds searches keywords in full text in PMC and in title/abstract in PubMed, and lists what PubMed misses", async () => {
+  fake = installFakeNcbi({
+    pmcQuery: '"photovoice"[body] OR "Asthma"[MeSH Terms]', pmcRecords: FT_RECORDS,
+    pubmedQuery: '"photovoice"[tiab] OR "Asthma"[MeSH Terms]', pubmedIds: ["3001", "9999"],
+  });
+  const r = payload(await call("reviewseed_full_text_adds", { pool: ftPool(["photovoice"], ["Asthma"]) }));
+  assert.equal(r.pmcQuery, '"photovoice"[body] OR "Asthma"[MeSH Terms]');
+  assert.equal(r.pubmedQuery, '"photovoice"[tiab] OR "Asthma"[MeSH Terms]');
+  assert.equal(r.keywordsInFullText, "all");
+  assert.deepEqual([r.pmcTotal, r.pubmedTotal, r.overlap, r.added, r.addedInPubmed, r.notInPubmed], [4, 2, 1, 3, 2, 1]);
+  assert.equal(r.total, 3, "the list holds the added records");
+  assert.deepEqual(r.articles.map((a: any) => a.pmid).sort(), ["PMC302", "PMC303", "PMC304"]);
+  assert.match(r.summary, /^Full text adds 3 records: PubMed Central finds 4 for this search, and the PubMed search finds 1 of them\./);
+  assert.match(r.methods, /with its keyword searched in the full text of articles/);
+  assert.match(r.cautions[0], /passing mention/);
+  assert.match(r.coverageNote, /about 28% of PubMed/);
+  assert.match(r.openInPmc, /^https:\/\/pmc\.ncbi\.nlm\.nih\.gov\/search\/\?term=/);
+});
+
+test("full_text_adds keeps the fields as set when a keyword is already marked full text", async () => {
+  fake = installFakeNcbi({
+    pmcQuery: '("mindfulness"[tiab] OR "wheeze"[body])', pmcRecords: FT_RECORDS,
+    pubmedQuery: '("mindfulness"[tiab] OR "wheeze"[tiab])', pubmedIds: [],
+  });
+  const r = payload(await call("reviewseed_full_text_adds", { pool: ftPool(["mindfulness", "wheeze"]), kwFields: { wheeze: "body" } }));
+  assert.equal(r.keywordsInFullText, "as-set");
+  assert.deepEqual(r.fullTextKeywords, ["wheeze"]);
+  assert.match(r.methods, /with "wheeze" searched in the full text of articles and the other keywords in title and abstract/);
+});
+
+test("full_text_adds pages without running the comparison again", async () => {
+  fake = installFakeNcbi({ pmcQuery: '"paging"[body]', pmcRecords: FT_RECORDS, pubmedQuery: '"paging"[tiab]', pubmedIds: [] });
+  const first = payload(await call("reviewseed_full_text_adds", { pool: ftPool(["paging"]), pageSize: 2 }));
+  const before = fake.terms.length;
+  const second = payload(await call("reviewseed_full_text_adds", { pool: ftPool(["paging"]), pageSize: 2, page: 2 }));
+  assert.equal(first.articles.length, 2);
+  assert.equal(second.articles.length, 2);
+  assert.equal(new Set([...first.articles, ...second.articles].map((a: any) => a.pmid)).size, 4);
+  assert.deepEqual(fake.terms.slice(before), ["pmc: #" + fake.terms[before].split("#")[1]], "page 2 costs one search of the kept set");
+});
+
+test("full_text_adds runs the comparison again when NCBI has let the kept set go", async () => {
+  fake = installFakeNcbi({ pmcQuery: '"expiry"[body]', pmcRecords: FT_RECORDS, pubmedQuery: '"expiry"[tiab]', pubmedIds: [] });
+  await call("reviewseed_full_text_adds", { pool: ftPool(["expiry"]) });
+  fake.expire();
+  const r = payload(await call("reviewseed_full_text_adds", { pool: ftPool(["expiry"]), page: 1 }));
+  assert.equal(r.articles.length, 4);
+  assert.ok(fake.terms.filter(t => t === 'pmc: "expiry"[body]').length === 2, "the PMC search was run afresh");
+});
+
+test("full_text_adds in framework mode counts only the keywords placed in buckets, and refuses a search with none", async () => {
+  fake = installFakeNcbi({ pmcQuery: '"placed"[body]\nAND "Asthma"[MeSH Terms]', pmcRecords: FT_RECORDS, pubmedQuery: '"placed"[tiab]\nAND "Asthma"[MeSH Terms]', pubmedIds: [] });
+  const pool = ftPool(["placed", "unplaced"], ["Asthma"]);
+  const r = payload(await call("reviewseed_full_text_adds", { pool, framework: { key: "PICO", buckets: { P: ["placed"], I: ["Asthma"] } } }));
+  assert.deepEqual(r.fullTextKeywords, ["placed"]);
+  assert.match(r.methods, /with its keyword searched in the full text/);
+  const none = payload(await call("reviewseed_full_text_adds", { pool, framework: { key: "PICO", buckets: { P: ["Asthma"] } } }));
+  assert.match(none.error, /no keyword/);
+});
+
+test("full_text_adds says when the search is too broad to match, and lists only the records not in PubMed", async () => {
+  // Tens of thousands of records are needed to reach the link limit for real;
+  // tests/unit/full-text-run.test.ts covers that route with a small limit.
+  fake = installFakeNcbi({ pmcQuery: '"tiny"[body]', pmcRecords: [], pubmedQuery: '"tiny"[tiab]', pubmedIds: ["1"] });
+  const r = payload(await call("reviewseed_full_text_adds", { pool: ftPool(["tiny"]) }));
+  assert.equal(r.summary, "PubMed Central finds no records for this search, so there is nothing to add.");
+  assert.deepEqual(r.articles, []);
 });
