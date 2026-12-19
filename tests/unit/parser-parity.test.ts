@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { efetchXml } from "../../server/pubmed.js";
 import { parseEricDoc } from "../../server/eric.js";
 import { parseCtStudy } from "../../server/trials.js";
+import { parsePmcJats, parsePmcSummaries, pmcRecords } from "../../server/pmc.js";
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "fixtures");
 const inputs = JSON.parse(fs.readFileSync(path.join(DIR, "parser-inputs.json"), "utf-8"));
@@ -36,6 +37,64 @@ test("parseEricDoc parses the canonical ERIC doc as expected", () => {
 
 test("parseCtStudy parses the canonical ClinicalTrials.gov study as expected", () => {
   assert.deepEqual(json(parseCtStudy(inputs.ctStudy)), expected.trials);
+});
+
+// PubMed Central is read in three steps: summaries, the PubMed records they
+// point at, and PMC's own XML for the records with no PubMed record.
+test("pmcRecords builds the canonical PubMed Central records as expected", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(inputs.pmcPubmedXml, { status: 200 })) as typeof fetch;
+  try {
+    const pubmed = await efetchXml(inputs.pmcPubmedPmids);
+    const got = pmcRecords(inputs.pmcUids, parsePmcSummaries(inputs.pmcSummary), pubmed, parsePmcJats(inputs.pmcJatsXml));
+    assert.deepEqual(json(got), expected.pmc,
+      "PubMed Central reader output changed — run `npm run snapshot`, then verify the website agrees");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("PMC: a record keeps its PMCID as its key and carries the PMID of its PubMed twin", () => {
+  const [twin] = expected.pmc;
+  assert.equal(twin.src, "pmc");
+  assert.equal(twin.pmid, "PMC13875383");
+  assert.equal(twin.pubmedId, "43201880");
+  assert.equal(twin.url, "https://pmc.ncbi.nlm.nih.gov/articles/PMC13875383/");
+});
+
+test("PMC: a record with a PubMed twin takes its title, abstract, headings and publication types from PubMed", () => {
+  const [twin] = expected.pmc;
+  assert.equal(twin.title, "Creative data collection in a museum setting.");
+  assert.equal(twin.abstract, "A feasibility study.");
+  assert.deepEqual(twin.mesh, ["Diet, Healthy", "Humans"]);
+  assert.deepEqual(twin.pubtypes, ["Journal Article", "Retracted Publication"], "so a retraction is flagged on the PMC record too");
+});
+
+test("PMC: a record PMC holds on its own is read from the summary and PMC's XML, with no headings and no PMID", () => {
+  const alone = expected.pmc[1];
+  assert.equal(alone.pmid, "PMC12701459");
+  assert.equal(alone.pubmedId, undefined);
+  assert.equal(alone.title, "79 Exploring Inuit youth experiences in an urban setting through photovoice.", "markup stripped, spaces squeezed");
+  assert.equal(alone.authors.length, 4, "capped at four, as PubMed records are");
+  assert.equal(alone.year, "2025");
+  assert.equal(alone.journal, "Paediatrics & Child Health");
+  assert.equal(alone.abstract, "First part. Second part.", "section titles are left out and paragraphs joined");
+  assert.deepEqual(alone.mesh, []);
+});
+
+test("PMC: a record whose PMID PubMed did not return is read from PMC's XML instead of being listed bare", () => {
+  const orphan = expected.pmc[2];
+  assert.equal(orphan.pmid, "PMC13877317");
+  assert.equal(orphan.pubmedId, "41000001", "the PMID is still reported");
+  assert.equal(orphan.abstract, "Las prácticas comunitarias permanecen escasamente comprendidas.",
+    "the ordinary abstract, not the graphical one before it, the translated one after it, or the body");
+  assert.deepEqual(orphan.keywords, ["Plantas Medicinales", "Salud Bucal", "Medicinal Plants", "Oral Health"]);
+  assert.equal(orphan.journal, "Salud Colect", "the abbreviation when the summary has no full journal name");
+  assert.equal(orphan.year, "2026", "from the electronic date when there is no publication date");
+});
+
+test("PMC: a number PMC has no record for is left out, not listed as Untitled", () => {
+  assert.equal(expected.pmc.length, 3);
 });
 
 // Spot-assertions on the awkward cases the payloads deliberately include, so a

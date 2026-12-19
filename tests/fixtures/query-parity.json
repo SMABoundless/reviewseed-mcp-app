@@ -27,7 +27,14 @@
     "`matrixCellCases` cover matrixCellQuery — one cell of the evidence gap map's",
     "concept x concept grid. A cell is always an AND (buildBooleanQuery would OR",
     "same-kind terms, which is the opposite of an intersection), and the diagonal",
-    "collapses to the single term rather than ANDing a term with itself."
+    "collapses to the single term rather than ANDing a term with itself.",
+    "",
+    "PubMed Central (`pmc`) cases were added 2026-12-18. PMC shares MeSH and bracket tags with",
+    "PubMed and adds one field tag, `body`, for full text. The other sources cannot search full",
+    "text, so `body` falls back to title/abstract there. PMC keeps its own advanced-search",
+    "snippets in `pmcQueries`: several PubMed tags mean All Fields in PMC. The PMC id clause was",
+    "verified against the live API on 2026-12-18 with a negative control: a PMCID is matched by",
+    "its number as [uid] (PMC123[uid] finds nothing), and a bare number is a PMID, matched by [pmid]."
   ],
   "version": 1,
   "boolean": [
@@ -384,6 +391,191 @@
       "kwFields": {},
       "opts": {},
       "expected": ""
+    },
+    {
+      "name": "keyword + mesh, pmc: the same shape as PubMed",
+      "target": "pmc",
+      "pool": {
+        "keywords": [
+          "photovoice"
+        ],
+        "mesh": [
+          "Community-Based Participatory Research"
+        ],
+        "eric": [],
+        "queries": [],
+        "ericQueries": [],
+        "ctQueries": [],
+        "pmcQueries": []
+      },
+      "kwFields": {},
+      "opts": {},
+      "expected": "\"photovoice\"[tiab] OR \"Community-Based Participatory Research\"[MeSH Terms]"
+    },
+    {
+      "name": "pmc: a keyword marked full text is searched in the article body; the default stays title/abstract",
+      "target": "pmc",
+      "pool": {
+        "keywords": [
+          "photovoice",
+          "community mapping"
+        ],
+        "mesh": [],
+        "eric": [],
+        "queries": [],
+        "ericQueries": [],
+        "ctQueries": [],
+        "pmcQueries": []
+      },
+      "kwFields": {
+        "photovoice": "body"
+      },
+      "opts": {},
+      "expected": "(\"photovoice\"[body] OR \"community mapping\"[tiab])"
+    },
+    {
+      "name": "pmc: abstract-only becomes tiab, since PMC reads [ab] as All Fields",
+      "target": "pmc",
+      "pool": {
+        "keywords": [
+          "gallstones"
+        ],
+        "mesh": [],
+        "eric": [],
+        "queries": [],
+        "ericQueries": [],
+        "ctQueries": [],
+        "pmcQueries": []
+      },
+      "kwFields": {
+        "gallstones": "ab"
+      },
+      "opts": {},
+      "expected": "\"gallstones\"[tiab]"
+    },
+    {
+      "name": "pmc: all fields is emitted as an explicit tag, never as a bare term",
+      "target": "pmc",
+      "pool": {
+        "keywords": [
+          "gallstones"
+        ],
+        "mesh": [],
+        "eric": [],
+        "queries": [],
+        "ericQueries": [],
+        "ctQueries": [],
+        "pmcQueries": []
+      },
+      "kwFields": {
+        "gallstones": "all"
+      },
+      "opts": {},
+      "expected": "\"gallstones\"[all]"
+    },
+    {
+      "name": "pubmed: a full-text keyword falls back to tiab, PubMed holds no full text",
+      "target": "pubmed",
+      "pool": {
+        "keywords": [
+          "gallstones"
+        ],
+        "mesh": [],
+        "eric": [],
+        "queries": [],
+        "ericQueries": [],
+        "ctQueries": [],
+        "pmcQueries": []
+      },
+      "kwFields": {
+        "gallstones": "body"
+      },
+      "opts": {},
+      "expected": "\"gallstones\"[tiab]"
+    },
+    {
+      "name": "eric: a full-text keyword falls back to title or description",
+      "target": "eric",
+      "pool": {
+        "keywords": [
+          "reading"
+        ],
+        "mesh": [],
+        "eric": [],
+        "queries": [],
+        "ericQueries": [],
+        "ctQueries": [],
+        "pmcQueries": []
+      },
+      "kwFields": {
+        "reading": "body"
+      },
+      "opts": {},
+      "expected": "(title:\"reading\" OR description:\"reading\")"
+    },
+    {
+      "name": "trials: a full-text keyword is a bare term",
+      "target": "trials",
+      "pool": {
+        "keywords": [
+          "asthma"
+        ],
+        "mesh": [],
+        "eric": [],
+        "queries": [],
+        "ericQueries": [],
+        "ctQueries": [],
+        "pmcQueries": []
+      },
+      "kwFields": {
+        "asthma": "body"
+      },
+      "opts": {},
+      "expected": "\"asthma\""
+    },
+    {
+      "name": "pmc takes its own advanced snippets and leaves PubMed's alone",
+      "target": "pmc",
+      "pool": {
+        "keywords": [
+          "depression"
+        ],
+        "mesh": [],
+        "eric": [],
+        "queries": [
+          "\"review\"[pt]"
+        ],
+        "ericQueries": [],
+        "ctQueries": [],
+        "pmcQueries": [
+          "\"Edinburgh Postnatal Depression Scale\"[methods]"
+        ]
+      },
+      "kwFields": {},
+      "opts": {},
+      "expected": "\"depression\"[tiab] OR (\"Edinburgh Postnatal Depression Scale\"[methods])"
+    },
+    {
+      "name": "pubmed leaves PMC's advanced snippets alone",
+      "target": "pubmed",
+      "pool": {
+        "keywords": [
+          "depression"
+        ],
+        "mesh": [],
+        "eric": [],
+        "queries": [
+          "\"review\"[pt]"
+        ],
+        "ericQueries": [],
+        "ctQueries": [],
+        "pmcQueries": [
+          "\"Edinburgh Postnatal Depression Scale\"[methods]"
+        ]
+      },
+      "kwFields": {},
+      "opts": {},
+      "expected": "\"depression\"[tiab] OR (\"review\"[pt])"
     }
   ],
   "framework": [
@@ -612,6 +804,40 @@
       },
       "kwFields": {},
       "expected": "(AREA[ConditionSearch]\"Neuralgia\" OR AREA[InterventionSearch]\"Neuralgia\")\nAND \"gabapentin\""
+    },
+    {
+      "name": "pmc PICO: full text on the outcome only",
+      "target": "pmc",
+      "frameworkKey": "PICO",
+      "buckets": {
+        "P": [],
+        "I": [
+          "semaglutide"
+        ],
+        "C": [],
+        "O": [
+          "gallstones",
+          "Cholelithiasis"
+        ]
+      },
+      "pool": {
+        "keywords": [
+          "semaglutide",
+          "gallstones"
+        ],
+        "mesh": [
+          "Cholelithiasis"
+        ],
+        "eric": [],
+        "queries": [],
+        "ericQueries": [],
+        "ctQueries": [],
+        "pmcQueries": []
+      },
+      "kwFields": {
+        "gallstones": "body"
+      },
+      "expected": "\"semaglutide\"[tiab]\nAND (\"gallstones\"[body] OR \"Cholelithiasis\"[MeSH Terms])"
     }
   ],
   "idClauseCases": [
@@ -698,6 +924,28 @@
       "expectedClause": "(1[uid] OR 2[uid])",
       "query": "",
       "expectedRestricted": "(1[uid] OR 2[uid])"
+    },
+    {
+      "name": "pmc: a PMCID is matched by its number",
+      "source": "pmc",
+      "ids": [
+        "PMC13875383",
+        "PMC12701459"
+      ],
+      "expectedClause": "(13875383[uid] OR 12701459[uid])",
+      "query": "\"photovoice\"[body]",
+      "expectedRestricted": "(\"photovoice\"[body]) AND (13875383[uid] OR 12701459[uid])"
+    },
+    {
+      "name": "pmc: a bare number is a PMID, and a PMCID is read in any case",
+      "source": "pmc",
+      "ids": [
+        "43201880",
+        "pmc13295121"
+      ],
+      "expectedClause": "(43201880[pmid] OR 13295121[uid])",
+      "query": "\"photovoice\"[body]",
+      "expectedRestricted": "(\"photovoice\"[body]) AND (43201880[pmid] OR 13295121[uid])"
     }
   ],
   "matrixCellCases": [
@@ -829,6 +1077,36 @@
       },
       "kwFields": {},
       "expected": ""
+    },
+    {
+      "name": "pmc: keyword x heading",
+      "source": "pmc",
+      "a": {
+        "label": "semaglutide",
+        "kind": "keyword"
+      },
+      "b": {
+        "label": "Cholelithiasis",
+        "kind": "vocab"
+      },
+      "kwFields": {},
+      "expected": "\"semaglutide\"[tiab] AND \"Cholelithiasis\"[MeSH Terms]"
+    },
+    {
+      "name": "pmc: a full-text keyword keeps its field in a cell",
+      "source": "pmc",
+      "a": {
+        "label": "semaglutide",
+        "kind": "keyword"
+      },
+      "b": {
+        "label": "gallstones",
+        "kind": "keyword"
+      },
+      "kwFields": {
+        "gallstones": "body"
+      },
+      "expected": "\"semaglutide\"[tiab] AND \"gallstones\"[body]"
     }
   ]
 }

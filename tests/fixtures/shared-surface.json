@@ -165,6 +165,153 @@
       "tag": "vi"
     }
   ],
+  "pmcFields": [
+    {
+      "label": "Acknowledgments",
+      "tag": "acknowledgments"
+    },
+    {
+      "label": "Affiliation",
+      "tag": "ad"
+    },
+    {
+      "label": "All Fields (includes reference lists)",
+      "tag": "all"
+    },
+    {
+      "label": "Article Identifier (DOI)",
+      "tag": "pid"
+    },
+    {
+      "label": "Author",
+      "tag": "au"
+    },
+    {
+      "label": "Author - Corporate",
+      "tag": "cn"
+    },
+    {
+      "label": "Author - First",
+      "tag": "1au"
+    },
+    {
+      "label": "Author - Identifier",
+      "tag": "auid"
+    },
+    {
+      "label": "Author - Last",
+      "tag": "lastau"
+    },
+    {
+      "label": "Body - All Words (full text)",
+      "tag": "body"
+    },
+    {
+      "label": "Conflict of Interest Statements",
+      "tag": "cois"
+    },
+    {
+      "label": "Data Availability",
+      "tag": "data availability"
+    },
+    {
+      "label": "Date - Entry",
+      "tag": "edat"
+    },
+    {
+      "label": "Date - Modification",
+      "tag": "lr"
+    },
+    {
+      "label": "Date - PMC Live",
+      "tag": "pmclivedate"
+    },
+    {
+      "label": "Date - Publication",
+      "tag": "dp"
+    },
+    {
+      "label": "EC/RN Number",
+      "tag": "rn"
+    },
+    {
+      "label": "Figure/Table Caption",
+      "tag": "caption"
+    },
+    {
+      "label": "Filter",
+      "tag": "filter"
+    },
+    {
+      "label": "Grants and Funding",
+      "tag": "gr"
+    },
+    {
+      "label": "Investigator",
+      "tag": "ir"
+    },
+    {
+      "label": "Issue",
+      "tag": "ip"
+    },
+    {
+      "label": "Journal",
+      "tag": "ta"
+    },
+    {
+      "label": "Language",
+      "tag": "la"
+    },
+    {
+      "label": "MeSH Major Topic",
+      "tag": "majr"
+    },
+    {
+      "label": "MeSH Subheading",
+      "tag": "sh"
+    },
+    {
+      "label": "MeSH Terms",
+      "tag": "mh"
+    },
+    {
+      "label": "Methods",
+      "tag": "methods"
+    },
+    {
+      "label": "PMID",
+      "tag": "pmid"
+    },
+    {
+      "label": "Pagination",
+      "tag": "pg"
+    },
+    {
+      "label": "Reference",
+      "tag": "reference"
+    },
+    {
+      "label": "Section Title",
+      "tag": "section title"
+    },
+    {
+      "label": "Supplementary Concept",
+      "tag": "nm"
+    },
+    {
+      "label": "Title",
+      "tag": "ti"
+    },
+    {
+      "label": "Title/Abstract",
+      "tag": "tiab"
+    },
+    {
+      "label": "Volume",
+      "tag": "vi"
+    }
+  ],
+  "pmcCoverageNote": "PubMed Central holds about 28% of PubMed's records (checked December 2026), mostly from recent years. A PubMed Central search adds to a PubMed search; it does not replace one.",
   "ericAdvFields": [
     {
       "label": "All Fields",
@@ -744,6 +891,24 @@
         "domain": "text-word",
         "severity": "warning",
         "title": "Field tag widened on this source"
+      },
+      {
+        "id": "full-text-unavailable",
+        "domain": "text-word",
+        "severity": "warning",
+        "title": "Full text can only be searched in PubMed Central"
+      },
+      {
+        "id": "pmc-field-tag",
+        "domain": "syntax",
+        "severity": "warning",
+        "title": "Field tag means something else in PubMed Central"
+      },
+      {
+        "id": "pmc-reference-lists",
+        "domain": "text-word",
+        "severity": "warning",
+        "title": "Term is also searched in reference lists"
       },
       {
         "id": "hyphenated-term",

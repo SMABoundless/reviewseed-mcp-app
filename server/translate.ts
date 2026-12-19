@@ -173,7 +173,7 @@ export function buildPlatformQuery(key: PlatformKey, pool: Pool, kwFields: KwFie
 
 /** Pooled snippets that were left out of every translation, so callers can say so. */
 export function untranslated(pool: Pool): string[] {
-  return [...(pool.queries ?? []), ...(pool.ericQueries ?? []), ...(pool.ctQueries ?? [])];
+  return [...(pool.queries ?? []), ...(pool.ericQueries ?? []), ...(pool.ctQueries ?? []), ...(pool.pmcQueries ?? [])];
 }
 
 /** The full matrix: every platform's string for one pool. */

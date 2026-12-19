@@ -308,6 +308,62 @@
           "terms": 4, "selected": 3, "seedRecords": 1, "searchesRun": 2, "latestTotal": 311
         }
       }
+    },
+    {
+      "name": "pmc — its own database and snippet pool, a full-text keyword, seeds as PMCIDs",
+      "input": {
+        "generatedAt": "2026-12-18T15:00:00.000Z",
+        "tool": { "name": "ReviewSeed", "version": "parity", "surface": "website" },
+        "source": "pmc",
+        "pool": {
+          "keywords": ["semaglutide", "gallstones"], "mesh": ["Cholelithiasis"], "eric": [],
+          "queries": ["\"review\"[pt]"], "ericQueries": [], "ctQueries": [],
+          "pmcQueries": ["\"adverse events\"[section title]"]
+        },
+        "kwFields": { "gallstones": "body" },
+        "mode": "boolean",
+        "query": "(\"semaglutide\"[tiab] OR \"gallstones\"[body]) OR \"Cholelithiasis\"[MeSH Terms] OR (\"adverse events\"[section title])",
+        "searchLog": [
+          { "at": "2026-12-18T14:50:00.000Z", "source": "pubmed", "query": "semaglutide gallstones", "total": 41 },
+          { "at": "2026-12-18T14:55:00.000Z", "source": "pmc", "query": "semaglutide gallstones", "total": 265 }
+        ],
+        "termSources": {
+          "mesh": { "Cholelithiasis": { "ids": ["PMC13875383"], "from": "seed" } },
+          "pmcQueries": { "\"adverse events\"[section title]": { "ids": [], "from": "advanced" } }
+        }
+      },
+      "expected": {
+        "schema": "reviewseed.search-protocol/1",
+        "generatedAt": "2026-12-18T15:00:00.000Z",
+        "tool": { "name": "ReviewSeed", "version": "parity", "surface": "website" },
+        "source": { "key": "pmc", "label": "PubMed Central", "platform": "NCBI E-utilities, PMC database (unauthenticated)", "api": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils" },
+        "query": {
+          "mode": "boolean",
+          "string": "(\"semaglutide\"[tiab] OR \"gallstones\"[body]) OR \"Cholelithiasis\"[MeSH Terms] OR (\"adverse events\"[section title])",
+          "booleanOpts": { "kwOp": "OR", "vocabOp": "OR", "joinOp": "OR" },
+          "framework": null
+        },
+        "vocabularies": [
+          { "key": "mesh", "label": "NLM Medical Subject Headings (MeSH)", "edition": null }
+        ],
+        "terms": [
+          { "label": "semaglutide", "kind": "keyword", "pool": "keywords", "field": "tiab", "selected": true, "from": null, "seeds": [] },
+          { "label": "gallstones", "kind": "keyword", "pool": "keywords", "field": "body", "selected": true, "from": null, "seeds": [] },
+          { "label": "Cholelithiasis", "kind": "mesh", "pool": "mesh", "field": null, "selected": true, "from": "seed", "seeds": ["PMC13875383"] },
+          { "label": "\"review\"[pt]", "kind": "query", "pool": "queries", "field": null, "selected": true, "from": null, "seeds": [] },
+          { "label": "\"adverse events\"[section title]", "kind": "query", "pool": "pmcQueries", "field": null, "selected": true, "from": "advanced", "seeds": [] }
+        ],
+        "filters": { "summary": [] },
+        "searchLog": [
+          { "at": "2026-12-18T14:50:00.000Z", "source": "pubmed", "query": "semaglutide gallstones", "total": 41 },
+          { "at": "2026-12-18T14:55:00.000Z", "source": "pmc", "query": "semaglutide gallstones", "total": 265 }
+        ],
+        "seedRecords": ["PMC13875383"],
+        "counts": {
+          "keywords": 2, "mesh": 1, "eric": 0, "queries": 2,
+          "terms": 5, "selected": 5, "seedRecords": 1, "searchesRun": 2, "latestTotal": 265
+        }
+      }
     }
   ]
 }

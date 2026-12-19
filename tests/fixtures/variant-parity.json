@@ -261,8 +261,111 @@
       "expectedSkipped": [
         { "key": "keywords-and", "reasonMatches": "Not applicable to a framework query" }
       ]
+    },
+    {
+      "name": "pmc: full text takes the place of all fields, which there searches reference lists",
+      "source": "pmc",
+      "pool": {
+        "keywords": [
+          "photovoice",
+          "community mapping"
+        ],
+        "mesh": [
+          "Community-Based Participatory Research"
+        ],
+        "eric": [],
+        "queries": [],
+        "ericQueries": [],
+        "ctQueries": [],
+        "pmcQueries": []
+      },
+      "kwFields": {},
+      "opts": {},
+      "expectedVariants": [
+        {
+          "key": "as-built",
+          "query": "(\"photovoice\"[tiab] OR \"community mapping\"[tiab]) OR \"Community-Based Participatory Research\"[MeSH Terms]"
+        },
+        {
+          "key": "vocab-only",
+          "query": "\"Community-Based Participatory Research\"[MeSH Terms]"
+        },
+        {
+          "key": "keywords-only",
+          "query": "(\"photovoice\"[tiab] OR \"community mapping\"[tiab])"
+        },
+        {
+          "key": "keywords-full-text",
+          "query": "(\"photovoice\"[body] OR \"community mapping\"[body]) OR \"Community-Based Participatory Research\"[MeSH Terms]"
+        },
+        {
+          "key": "keywords-title-only",
+          "query": "(\"photovoice\"[ti] OR \"community mapping\"[ti]) OR \"Community-Based Participatory Research\"[MeSH Terms]"
+        },
+        {
+          "key": "keywords-and",
+          "query": "(\"photovoice\"[tiab] AND \"community mapping\"[tiab]) OR \"Community-Based Participatory Research\"[MeSH Terms]"
+        }
+      ],
+      "expectedSkipped": [
+        {
+          "key": "keywords-all-fields",
+          "reasonMatches": "reference lists"
+        }
+      ]
+    },
+    {
+      "name": "pmc: keywords already in full text make the full-text rung identical, and it says so",
+      "source": "pmc",
+      "pool": {
+        "keywords": [
+          "photovoice"
+        ],
+        "mesh": [],
+        "eric": [],
+        "queries": [],
+        "ericQueries": [],
+        "ctQueries": [],
+        "pmcQueries": []
+      },
+      "kwFields": {
+        "photovoice": "body"
+      },
+      "opts": {},
+      "expectedVariants": [
+        {
+          "key": "as-built",
+          "query": "\"photovoice\"[body]"
+        },
+        {
+          "key": "keywords-title-only",
+          "query": "\"photovoice\"[ti]"
+        }
+      ],
+      "expectedSkipped": [
+        {
+          "key": "vocab-only",
+          "reasonMatches": "empty"
+        },
+        {
+          "key": "keywords-only",
+          "reasonMatches": "No subject headings"
+        },
+        {
+          "key": "keywords-all-fields",
+          "reasonMatches": "reference lists"
+        },
+        {
+          "key": "keywords-full-text",
+          "reasonMatches": "Identical"
+        },
+        {
+          "key": "keywords-and",
+          "reasonMatches": "at least two keywords"
+        }
+      ]
     }
-],
+  ],
   "leaveOneOutCases": [
     {
       "name": "framework: only placed terms are tested, and the last term of a concept is flagged",

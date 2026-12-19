@@ -83,11 +83,15 @@ export function recordFlags(record: Partial<Pick<Article, "pubtypes" | "title">>
 /**
  * What to tell a reader about a source whose records cannot be checked, so a
  * list with no badges is not read as a list with no retractions. null for
- * PubMed, where publication types are checked.
+ * PubMed, where publication types are checked. PubMed Central is checked in
+ * part: a record with a PubMed twin takes that record's publication types.
  */
 export function flagCoverageNote(source: Source): string | null {
   if (source === "eric") {
     return "Retraction status is not checked for ERIC: its records do not say whether a publication has been retracted.";
+  }
+  if (source === "pmc") {
+    return "Retraction status is checked for PubMed Central records that are also in PubMed, from PubMed's publication types. A record PubMed Central holds on its own is flagged only when its title is stamped.";
   }
   if (source === "trials") {
     return "Retraction status is not checked for ClinicalTrials.gov: a registration is not a publication, and a retracted paper reporting a trial is not marked here. A trial's own status, such as Withdrawn, is on its card.";

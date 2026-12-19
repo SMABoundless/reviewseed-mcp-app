@@ -34,6 +34,7 @@ import type { LookupResult } from "../server/lookup.js";
 import type { SnowballResult } from "../server/snowball-run.js";
 import { laterVersion, OPENALEX_REFERENCE } from "../server/snowball.js";
 import { PUBMED_FIELDS } from "../server/pubmed.js";
+import { PMC_FIELDS } from "../server/pmc-syntax.js";
 import { CT_ADV_FIELDS } from "../server/trials.js";
 import type { AdvField, Article, SearchResult, Source, VocabDetails, VocabRow } from "../server/types.js";
 
@@ -93,8 +94,16 @@ const trialArticles: Article[] = [
   ctStatus: ["Completed", "Recruiting", "Not yet recruiting"][i], hasResults: i === 0,
 }));
 
+// PubMed Central: the same made-up records under PMCIDs, the last one with no
+// PubMed record, so the card shows both kinds.
+const pmcArticles: Article[] = pubmedArticles.slice(0, 4).map((a, i): Article => ({
+  ...a, src: "pmc", pmid: `PMC1387538${i}`, url: `https://pmc.ncbi.nlm.nih.gov/articles/PMC1387538${i}/`,
+  ...(i < 3 ? { pubmedId: a.pmid } : { mesh: [], pubtypes: [] }),
+}));
+
 const SEARCH: Record<Source, SearchResult> = {
   pubmed: { articles: pubmedArticles, total: 1204 },
+  pmc: { articles: pmcArticles, total: 265 },
   eric: { articles: ericArticles, total: 4 },
   trials: { articles: trialArticles, total: 37, nextPageToken: "preview" },
 };
@@ -110,6 +119,7 @@ const lookupOf = (source: Source, label: string): LookupResult => ({
 });
 const LOOKUP: Record<Source, LookupResult> = {
   pubmed: lookupOf("pubmed", "PubMed"),
+  pmc: lookupOf("pmc", "PubMed Central"),
   eric: lookupOf("eric", "ERIC"),
   trials: lookupOf("trials", "ClinicalTrials.gov"),
 };
@@ -145,7 +155,7 @@ const SNOWBALL: SnowballResult = {
   },
 };
 
-const FIELDS: Record<Source, AdvField[]> = { pubmed: PUBMED_FIELDS, eric: ERIC_ADV_FIELDS, trials: CT_ADV_FIELDS };
+const FIELDS: Record<Source, AdvField[]> = { pubmed: PUBMED_FIELDS, pmc: PMC_FIELDS, eric: ERIC_ADV_FIELDS, trials: CT_ADV_FIELDS };
 
 const VOCAB_ROWS: Record<"mesh" | "eric", VocabRow[]> = {
   mesh: [
@@ -203,6 +213,7 @@ const PAGES: Record<string, Page> = {
   "open-with-query": { tool: "reviewseed_open", args: { source: "eric", query: "reading intervention elementary" }, result: null },
   search: { tool: "reviewseed_search", args: { source: "pubmed", query: "burnout clinicians mindfulness" }, result: SEARCH.pubmed },
   "search-eric": { tool: "reviewseed_search", args: { source: "eric", query: "reading intervention elementary" }, result: SEARCH.eric },
+  "search-pmc": { tool: "reviewseed_search", args: { source: "pmc", query: '"semaglutide"[tiab] AND "gallstones"[body]' }, result: SEARCH.pmc },
   "search-trials": { tool: "reviewseed_search", args: { source: "trials", query: "asthma inhaled corticosteroid", page: 2 }, result: SEARCH.trials },
   "search-empty": { tool: "reviewseed_search", args: { source: "pubmed", query: "zzzz nothing matches this" }, result: NOTHING },
   "search-failed": { tool: "reviewseed_search", args: { source: "pubmed", query: "burnout" }, result: { error: "PubMed search failed: 429 Too Many Requests" } },

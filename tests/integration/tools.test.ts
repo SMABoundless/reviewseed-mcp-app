@@ -7,6 +7,7 @@ import { startHarness, payload, type Harness } from "../helpers/harness.js";
 import { SNOWBALL_MAX_SEEDS } from "../../server/snowball-run.js";
 import {
   installMockFetch, esearchJson, esearchErrorJson, efetchXml, efetchXmlWithBooks, ericJson, ctJson,
+  pmcSummaryJson, pmcJatsXml,
   type MockFetch,
 } from "../helpers/mock-fetch.js";
 
@@ -56,7 +57,9 @@ test("the server introduces itself: every tool is named in its instructions", as
     // A whole name, so that reviewseed_search does not pass for another tool that starts the same way
     assert.match(instructions, new RegExp(`\\b${tool.name}\\b(?!_)`), `${tool.name} is in the instructions`);
   }
-  assert.match(instructions, /pubmed, trials \(ClinicalTrials\.gov\) and eric/);
+  assert.match(instructions, /four sources/);
+  assert.match(instructions, /pmc \(PubMed Central, the only one that searches full text/);
+  assert.match(instructions, /trials \(ClinicalTrials\.gov\) and eric/);
   assert.match(instructions, new RegExp(`up to ${SNOWBALL_MAX_SEEDS} PubMed records`));
   // Short, because every conversation carries it and a host may cut what runs long
   assert.ok(instructions.length < 2000, `${instructions.length} characters`);
@@ -1354,4 +1357,193 @@ test("snowball flags a retracted candidate and brief detail drops abstracts", as
   assert.match(r.flaggedSummary, /retracted/i);
   assert.equal(r.articles[0].abstract, "");
   assert.equal(r.snowball.notReturnedByPubmed, 2, "PubMed returned one of the three candidates");
+});
+
+// ── PubMed Central ──────────────────────────────────────────────────────────
+
+// One PMC record that is also in PubMed (its abstract and MeSH come from the
+// PubMed record) and one PMC holds on its own (read from PMC's XML).
+const PMC_ROUTES = () => [
+  { match: "esearch.fcgi", body: esearchJson(["9001", "9002"], 57) },
+  { match: "esummary.fcgi", body: pmcSummaryJson([
+    { uid: "9001", pmid: "111", doi: "10.1000/one", title: "Summary title one" },
+    { uid: "9002", title: "A conference abstract", authors: ["Roe R"], year: "2022" },
+  ]) },
+  { match: "efetch.fcgi?db=pubmed", body: efetchXml([{ pmid: "111", title: "PubMed title one", mesh: ["Asthma"], keywords: ["wheeze"], abstract: "From PubMed." }]) },
+  { match: "efetch.fcgi?db=pmc", body: pmcJatsXml([{ uid: "9002", abstract: "From PMC.", keywords: ["poster"] }]) },
+];
+
+test("pmc search lists records by PMCID, reading PubMed for the ones PubMed holds", async () => {
+  mock = installMockFetch(PMC_ROUTES());
+  const r = payload(await call("reviewseed_search", { source: "pmc", query: '"asthma"[body]' }));
+  assert.equal(r.total, 57);
+  assert.deepEqual(r.articles.map((a: any) => a.pmid), ["PMC9001", "PMC9002"]);
+
+  const [twin, alone] = r.articles;
+  assert.equal(twin.src, "pmc");
+  assert.equal(twin.pubmedId, "111");
+  assert.equal(twin.title, "PubMed title one", "the PubMed record's title wins over the summary's");
+  assert.deepEqual(twin.mesh, ["Asthma"]);
+  assert.deepEqual(twin.keywords, ["wheeze"]);
+  assert.equal(twin.abstract, "From PubMed.");
+  assert.equal(twin.url, "https://pmc.ncbi.nlm.nih.gov/articles/PMC9001/");
+
+  assert.equal(alone.pubmedId, undefined, "a record PMC holds on its own has no PMID");
+  assert.equal(alone.title, "A conference abstract");
+  assert.equal(alone.abstract, "From PMC.");
+  assert.deepEqual(alone.keywords, ["poster"]);
+  assert.deepEqual(alone.mesh, [], "PMC's own XML carries no MeSH");
+  assert.equal(alone.year, "2022");
+
+  // The search goes to the pmc database, and only the lone record costs a PMC fetch
+  assert.match(mock.callsMatching("esearch.fcgi")[0].url, /db=pmc/);
+  assert.match(mock.callsMatching("efetch.fcgi?db=pubmed")[0].url, /id=111(&|$)/);
+  assert.match(mock.callsMatching("efetch.fcgi?db=pmc")[0].url, /id=9002(&|$)/);
+});
+
+test("pmc search carries the coverage note and a link to the same search on PMC", async () => {
+  mock = installMockFetch(PMC_ROUTES());
+  const r = payload(await call("reviewseed_search", { source: "pmc", query: '"asthma"[body]' }));
+  assert.match(r.coverageNote, /about 28% of PubMed/);
+  assert.match(r.coverageNote, /does not replace one/);
+  assert.equal(r.openInPmc, "https://pmc.ncbi.nlm.nih.gov/search/?term=%22asthma%22%5Bbody%5D");
+
+  mock.restore();
+  mock = installMockFetch([
+    { match: "esearch.fcgi", body: esearchJson(["111"]) },
+    { match: "efetch.fcgi", body: efetchXml([{ pmid: "111" }]) },
+  ]);
+  const pubmed = payload(await call("reviewseed_search", { source: "pubmed", query: "asthma" }));
+  assert.equal(pubmed.coverageNote, undefined, "the note belongs to PubMed Central only");
+  assert.equal(pubmed.openInPmc, undefined);
+});
+
+test("pmc search makes no PMC fetch when every record on the page is in PubMed", async () => {
+  mock = installMockFetch([
+    { match: "esearch.fcgi", body: esearchJson(["9001"]) },
+    { match: "esummary.fcgi", body: pmcSummaryJson([{ uid: "9001", pmid: "111" }]) },
+    { match: "efetch.fcgi?db=pubmed", body: efetchXml([{ pmid: "111" }]) },
+  ]);
+  const r = payload(await call("reviewseed_search", { source: "pmc", query: "x[tiab]" }));
+  assert.equal(r.articles.length, 1);
+  assert.equal(mock.calls.length, 3, "search, summaries, PubMed records");
+});
+
+test("pmc search still lists a lone record when PMC's own XML cannot be read", async () => {
+  const routes = PMC_ROUTES();
+  routes[3] = { match: "efetch.fcgi?db=pmc", sequence: [{ status: 500, body: "" }, { status: 500, body: "" }] } as any;
+  mock = installMockFetch(routes);
+  const r = payload(await call("reviewseed_search", { source: "pmc", query: "x[tiab]" }));
+  assert.equal(r.error, undefined);
+  assert.deepEqual(r.articles.map((a: any) => a.pmid), ["PMC9001", "PMC9002"]);
+  assert.equal(r.articles[1].abstract, "", "listed from its summary, without an abstract");
+});
+
+test("pmc search reports a failed search instead of an empty result", async () => {
+  mock = installMockFetch([{ match: "esearch.fcgi", body: esearchErrorJson("Search Backend failed") }]);
+  const r = payload(await call("reviewseed_search", { source: "pmc", query: "x[tiab]" }));
+  assert.equal(r.error, "Search Backend failed");
+  assert.deepEqual(r.articles, []);
+});
+
+test("pmc lookup takes PMCIDs exactly and finds PMIDs and DOIs in PMC", async () => {
+  mock = installMockFetch([
+    // The PMID search finds 9001; the DOI search finds nothing
+    { match: "esearch.fcgi", sequence: [{ body: esearchJson(["9001"]) }, { body: esearchJson([]) }] },
+    { match: "esummary.fcgi", body: pmcSummaryJson([
+      { uid: "9002", title: "Held alone" },
+      { uid: "9001", pmid: "11111111", title: "Held with PubMed" },
+    ]) },
+    { match: "efetch.fcgi?db=pubmed", body: efetchXml([{ pmid: "11111111", title: "Held with PubMed" }]) },
+    { match: "efetch.fcgi?db=pmc", body: pmcJatsXml([{ uid: "9002" }]) },
+  ]);
+  const r = payload(await call("reviewseed_lookup", {
+    source: "pmc", text: "PMC9002\nPMID: 11111111\n10.1000/not-in-pmc",
+  }));
+  assert.deepEqual(r.articles.map((a: any) => a.pmid), ["PMC9002", "PMC9001"]);
+  const searches = mock.callsMatching("esearch.fcgi").map(c => decodeURIComponent(c.url));
+  assert.equal(searches.length, 2, "one search for the PMIDs and one for the DOIs; the PMCID needs none");
+  assert.match(searches[0], /term=11111111\[pmid\]/);
+  assert.match(searches[1], /term="10\.1000\/not-in-pmc"\[pid\]/, "a DOI is searched as an article identifier, never as [doi]");
+  assert.ok(searches.every(u => /db=pmc/.test(u)));
+  assert.deepEqual(r.unmatched, [
+    { text: "10.1000/not-in-pmc", reason: "not-found", message: "PubMed Central has no record for 10.1000/not-in-pmc." },
+  ], "an article PMC does not hold is reported, not dropped");
+  assert.match(r.coverageNote, /about 28% of PubMed/);
+});
+
+test("pmc author search and advanced search write PMC's own tags", async () => {
+  mock = installMockFetch(PMC_ROUTES());
+  await call("reviewseed_author_search", { source: "pmc", name: "Roe R" });
+  assert.match(decodeURIComponent(mock.callsMatching("esearch.fcgi")[0].url), /term="Roe R"\[au\]/);
+  mock.restore();
+
+  const fields = payload(await call("reviewseed_advanced_search", { source: "pmc" }));
+  const tags = fields.fields.map((f: any) => f.tag);
+  assert.ok(tags.includes("body") && tags.includes("tiab") && tags.includes("pid"));
+  assert.ok(!tags.includes("pt") && !tags.includes("ot"), "tags PMC reads as All Fields are not offered");
+
+  const built = payload(await call("reviewseed_advanced_search", {
+    source: "pmc", run: false,
+    rows: [{ field: "body", value: "photovoice" }, { field: "dp", value: "2020:2024", op: "AND" }],
+  }));
+  assert.equal(built.query, '"photovoice"[body] AND 2020:2024[dp]', "a date range goes unquoted: PMC finds nothing for a quoted one");
+  assert.equal(built.openInPmc, "https://pmc.ncbi.nlm.nih.gov/search/?term=%22photovoice%22%5Bbody%5D%20AND%202020%3A2024%5Bdp%5D");
+});
+
+test("assemble_query for pmc never writes an untagged keyword and honours full text per keyword", async () => {
+  const r = payload(await call("reviewseed_assemble_query", {
+    source: "pmc",
+    pool: { keywords: ["photovoice", "citation searching"], mesh: ["Asthma"], eric: [], queries: [], ericQueries: [], ctQueries: [], pmcQueries: [] },
+    kwFields: { "citation searching": "body" },
+  }));
+  assert.equal(r.query, '("photovoice"[tiab] OR "citation searching"[body]) OR "Asthma"[MeSH Terms]');
+  assert.match(r.coverageNote, /about 28% of PubMed/);
+});
+
+test("hedges offers no filter for pmc and refuses to attach a PubMed one", async () => {
+  const list = payload(await call("reviewseed_hedges", { source: "pmc" }));
+  assert.deepEqual(list.hedges, []);
+  assert.match(list.note, /No published filter is offered for PubMed Central/);
+
+  const refused = payload(await call("reviewseed_hedges", {
+    source: "pmc", apply: { hedgeId: "pubmed-systematic-reviews", query: '"asthma"[tiab]' },
+  }));
+  assert.match(refused.error, /not applied to a PubMed Central query/);
+  assert.equal(refused.query, undefined);
+});
+
+test("lint_query warns about a PubMed tag that PMC reads as All Fields", async () => {
+  const r = payload(await call("reviewseed_lint_query", { source: "pmc", query: '"asthma"[tiab] AND review[pt]' }));
+  const rules = r.findings.map((f: any) => f.rule);
+  assert.ok(rules.includes("pmc-field-tag"), `expected pmc-field-tag, got ${rules.join(", ")}`);
+});
+
+test("validate_recall on pmc accepts a seed as a PMCID or as a PMID", async () => {
+  mock = installMockFetch([
+    { match: "esearch.fcgi", body: esearchJson(["9001"]) },
+    { match: "esummary.fcgi", body: pmcSummaryJson([{ uid: "9001", pmid: "111" }]) },
+    { match: "efetch.fcgi?db=pubmed", body: efetchXml([{ pmid: "111" }]) },
+  ]);
+  const r = payload(await call("reviewseed_validate_recall", {
+    source: "pmc", query: '"asthma"[body]', seedIds: ["pmc9001", "111", "PMC9002"],
+  }));
+  assert.deepEqual(r.retrieved, ["pmc9001", "111"]);
+  assert.deepEqual(r.missed, ["PMC9002"]);
+  const search = decodeURIComponent(mock.callsMatching("esearch.fcgi")[0].url);
+  assert.match(search, /9001\[uid\] OR 111\[pmid\] OR 9002\[uid\]/, "a PMCID is matched by its number, a PMID by [pmid]");
+  assert.match(r.coverageNote, /about 28% of PubMed/);
+});
+
+test("compare_queries on pmc runs a full-text rung in place of All Fields", async () => {
+  mock = installMockFetch([{ match: "esearch.fcgi", body: esearchJson(["9001"], 10) }, ...PMC_ROUTES().slice(1)]);
+  const r = payload(await call("reviewseed_compare_queries", {
+    source: "pmc",
+    autoFrom: { pool: { keywords: ["a", "b"], mesh: ["C"], eric: [], queries: [], ericQueries: [], ctQueries: [], pmcQueries: [] } },
+  }));
+  const labels = r.comparison.map((c: any) => c.label);
+  assert.ok(labels.includes("Free text broadened to full text"), labels.join(" | "));
+  assert.ok(!labels.some((l: string) => /all fields/i.test(l)), "All Fields also searches reference lists in PMC");
+  assert.ok(r.skipped.some((s: any) => /reference lists/.test(s.reason)));
+  assert.match(r.coverageNote, /about 28% of PubMed/);
 });

@@ -13,6 +13,7 @@
 // missed check. Anything requiring data we don't have offline (heading
 // redundancy needs the MeSH hierarchy; whether a limit is *justified* needs a
 // human) is reported as NOT CHECKED rather than guessed at.
+import { PMC_FULL_TEXT_ALIASES, PMC_UNSUPPORTED_TAGS } from "./pmc-syntax.js";
 import type { KwFields, Pool } from "./query.js";
 import type { Source } from "./types.js";
 
@@ -54,6 +55,9 @@ export const LINT_RULES: LintRule[] = [
   { id: "truncation-in-phrase", domain: "text-word", severity: "warning", title: "Truncation inside a quoted phrase" },
   { id: "field-tag-noop", domain: "text-word", severity: "warning", title: "Field tag does nothing on this source" },
   { id: "field-tag-widened", domain: "text-word", severity: "warning", title: "Field tag widened on this source" },
+  { id: "full-text-unavailable", domain: "text-word", severity: "warning", title: "Full text can only be searched in PubMed Central" },
+  { id: "pmc-field-tag", domain: "syntax", severity: "warning", title: "Field tag means something else in PubMed Central" },
+  { id: "pmc-reference-lists", domain: "text-word", severity: "warning", title: "Term is also searched in reference lists" },
   { id: "hyphenated-term", domain: "text-word", severity: "info", title: "Hyphenated term may need spelling variants" },
   { id: "very-short-keyword", domain: "text-word", severity: "info", title: "Very short keyword" },
   { id: "stopword-in-phrase", domain: "text-word", severity: "info", title: "Stopword inside a quoted phrase" },
@@ -134,6 +138,39 @@ function mixedOperatorGroups(bare: string): number {
 // indexed as animal-only, so it is not the recall risk the NOT rule warns about.
 const SAFE_ANIMAL_NOT = /\bNOT\s*\(+\s*animals\s*\[(?:mh|mesh[^\]]*)\]\s+NOT\s+humans\s*\[(?:mh|mesh[^\]]*)\]\s*\)+/gi;
 
+/**
+ * Terms in a PubMed Central query that carry no field tag, or carry All Fields.
+ * PMC searches such a term in every article's reference list as well, so an
+ * article that only cites a paper on the topic is retrieved.
+ *
+ * The query is cut at parentheses and uppercase operators. A piece that ends
+ * in a [tag] is fielded as a whole, as PMC reads it ("heart attack[tiab]" is
+ * one tagged phrase). A piece with no tag at its end is reported, quoted
+ * phrases by their text. Deliberately conservative: a piece that mixes an
+ * untagged and a tagged term with no operator between them is let through.
+ */
+function pmcReferenceListTerms(q: string): string[] {
+  const phrases: string[] = [];
+  const isAll = (tag: string) => /^\[\s*all(\s+fields)?\s*\]$/i.test(tag.trim());
+  const marked = q.replace(/"([^"]*)"(\s*\[[^\]]*\])?/g, (_m, phrase: string, tag?: string) => {
+    if (tag && !isAll(tag)) return " \u0001T ";
+    phrases.push(phrase);
+    return ` \u0001${phrases.length - 1}\u0001 `;
+  });
+  const out: string[] = [];
+  const add = (t: string) => { const v = t.trim(); if (v && !out.includes(v)) out.push(v); };
+  for (const piece of marked.split(/[()]|\b(?:AND|OR|NOT)\b/)) {
+    const p = piece.trim();
+    if (!p) continue;
+    const tag = p.match(/\[[^\]]*\]\s*$/)?.[0];
+    if (tag && !isAll(tag)) continue;
+    const text = p.replace(/\[[^\]]*\]/g, " ");
+    for (const m of text.matchAll(/\u0001(\d+)\u0001/g)) add(phrases[Number(m[1])]);
+    add(text.replace(/\u0001\d+\u0001|\u0001T/g, " ").replace(/\s+/g, " "));
+  }
+  return out;
+}
+
 function push(out: LintFinding[], id: string, detail: string, subject?: string): void {
   const r = RULE.get(id);
   if (!r) return;
@@ -192,8 +229,33 @@ export function lintQuery(input: LintInput): LintResult {
     }
   }
 
+  // ── PubMed Central: tags it does not have, and terms it reads more widely ──
+  // PMC rejects nothing. A tag it lacks is searched as All Fields, and a term
+  // with no tag is searched in reference lists too, both without a word. Each
+  // tag here was run against PMC on 2026-12-18 (see pmc-syntax.ts).
+  if (source === "pmc" && q) {
+    const tags = new Set<string>();
+    for (const m of bare.matchAll(/\[([^\]]+)\]/g)) tags.add(m[1].trim().toLowerCase().replace(/:noexp$/, ""));
+    for (const tag of tags) {
+      if (PMC_UNSUPPORTED_TAGS[tag]) {
+        push(out, "pmc-field-tag", `PubMed Central has no ${PMC_UNSUPPORTED_TAGS[tag]} field. It reads [${tag}] as All Fields without saying so, which searches the whole record and its reference list. Remove the clause, or replace it with a field PubMed Central has.`, tag);
+      } else if (PMC_FULL_TEXT_ALIASES.has(tag)) {
+        push(out, "pmc-field-tag", `In PubMed, [${tag}] searches the title, abstract and indexing. In PubMed Central it searches the full text of the article. If that is what you want, [body] says so plainly; otherwise use [tiab].`, tag);
+      }
+    }
+    const loose = pmcReferenceListTerms(q);
+    if (loose.length) {
+      const shown = loose.slice(0, 5).map(t => `"${t}"`).join(", ") + (loose.length > 5 ? ` and ${loose.length - 5} more` : "");
+      push(out, "pmc-reference-lists", `${shown} ${loose.length === 1 ? "has" : "have"} no field tag, or the All Fields tag. PubMed Central then also searches every article's reference list, so an article that only cites a paper on the topic is retrieved. Tag ${loose.length === 1 ? "it" : "each"} [tiab] for title and abstract, or [body] for the full text.`, loose[0]);
+    }
+  }
+
   // ── Text words ──
-  for (const m of q.matchAll(/"([^"]*)"/g)) {
+  // Neither phrase check holds for PubMed Central, so neither runs there: it
+  // expands a wildcard inside a quoted phrase ("photovoic*"[body] found the
+  // plural too) and it does not drop stopwords ("quality for life"[tiab] found
+  // 4 records where "quality of life"[tiab] found 225,994; both 2026-12-18).
+  for (const m of source === "pmc" ? [] : q.matchAll(/"([^"]*)"/g)) {
     const phrase = m[1];
     if (phrase.includes("*")) {
       push(out, "truncation-in-phrase", `PubMed and ERIC do not expand a wildcard inside a quoted phrase, so "${phrase}" is searched literally. Truncate an unquoted single word instead, or list the variants.`, phrase);
@@ -218,8 +280,16 @@ export function lintQuery(input: LintInput): LintResult {
     }
     // PubMed has no abstract-only field either, and reads [ab] as All Fields,
     // so the query builders emit [tiab] instead (pubmedKwTag in query.ts).
-    if (source === "pubmed" && kwFields[term] === "ab") {
-      push(out, "field-tag-widened", `"${term}" is tagged abstract-only, but PubMed has no abstract-only field and would read [ab] as All Fields — the term is searched as [tiab] (title or abstract) instead.`, term);
+    if ((source === "pubmed" || source === "pmc") && kwFields[term] === "ab") {
+      push(out, "field-tag-widened", `"${term}" is tagged abstract-only, but ${source === "pmc" ? "PubMed Central" : "PubMed"} has no abstract-only field and would read [ab] as All Fields — the term is searched as [tiab] (title or abstract) instead.`, term);
+    }
+    // Full text is a PubMed Central field. Elsewhere the term is still
+    // searched, in the nearest thing the source has.
+    if (source !== "pmc" && kwFields[term] === "body") {
+      const where = source === "pubmed" ? "PubMed holds no full text, so the term is searched as [tiab] (title or abstract)"
+        : source === "eric" ? "ERIC's search does not reach full text, so the term is searched in the title and description"
+        : "ClinicalTrials.gov has no such field, so the term is searched across the whole registration";
+      push(out, "full-text-unavailable", `"${term}" is marked for full-text searching, which only PubMed Central offers. ${where}.`, term);
     }
   }
 

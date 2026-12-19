@@ -9,7 +9,8 @@
 import { App } from "@modelcontextprotocol/ext-apps";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { buildBooleanQuery, buildFrameworkQuery, FRAMEWORKS, type Pool } from "../server/query.js";
+import { buildBooleanQuery, buildFrameworkQuery, FRAMEWORKS, sourceQueries, type Pool } from "../server/query.js";
+import { PMC_COVERAGE_NOTE } from "../server/pmc-syntax.js";
 import type { SearchLogEntry, TermOrigin, TermSources } from "../server/protocol.js";
 import type { Article, Source, VocabRow } from "../server/types.js";
 import { isSlowLookup, SLOW_LOOKUP_MS, SLOW_LOOKUP_NOTICE } from "../server/mesh.js";
@@ -73,8 +74,11 @@ const KW_FIELDS = [
   { label: "Title",          tag: "ti"   },
   { label: "Abstract",       tag: "ab"   },
   { label: "All Fields",     tag: "all"  },
+  // Full text. Only PubMed Central can search it, so the choice is offered
+  // there; the other sources search such a keyword as title/abstract.
+  { label: "Full text",      tag: "body" },
 ];
-const SOURCE_LABEL: Record<Source, string> = { pubmed: "PubMed", eric: "ERIC", trials: "ClinicalTrials.gov" };
+const SOURCE_LABEL: Record<Source, string> = { pubmed: "PubMed", pmc: "PubMed Central", eric: "ERIC", trials: "ClinicalTrials.gov" };
 
 // Flips to true once an in-flight NLM lookup passes SLOW_LOOKUP_MS, back to
 // false when it settles, so the copy can name the slow service instead of
@@ -94,6 +98,7 @@ function useSlowNotice(active: boolean): boolean {
 }
 const SOURCE_HOME: Record<Source, string> = {
   pubmed: "https://pubmed.ncbi.nlm.nih.gov/?term=",
+  pmc: "https://pmc.ncbi.nlm.nih.gov/search/?term=",
   eric: "https://eric.ed.gov/?q=",
   trials: "https://clinicaltrials.gov/search?term=",
 };
@@ -102,11 +107,13 @@ type Tab = "harvest" | "boolean" | "framework";
 
 const GUIDE = [
   { heading: "01 — Pick a source and find records", body:
-    `Switch between PubMed (biomedical literature), ClinicalTrials.gov (registry — a required step in Cochrane/PRISMA systematic reviews), and ERIC (education research) with the source switch.
+    `Switch between PubMed (biomedical literature), PMC (PubMed Central, the full text of about a quarter of PubMed), ClinicalTrials.gov (registry — a required step in Cochrane/PRISMA systematic reviews), and ERIC (education research) with the source switch.
+
+PMC is the only source that searches inside articles. Tag a term [body] to find it anywhere in the full text, or [tiab] for title and abstract. Always tag: a term with no tag is also searched in reference lists. PMC adds to a PubMed search and does not replace one.
 
 Search: type any query, results appear 10 at a time.
 Advanced: build a field-specific query (Author, MeSH Terms, Publication Type for PubMed; Descriptor/Education Level for ERIC; Condition/Phase/Status for Trials), combining rows with AND/OR/NOT.
-Paste: paste a reference list — PMIDs/DOIs (PubMed), EJ/ED numbers (ERIC), or NCT ids (Trials) are most reliable; titles are a best-effort fallback.
+Paste: paste a reference list — PMIDs/DOIs (PubMed), PMCIDs (PMC), EJ/ED numbers (ERIC), or NCT ids (Trials) are most reliable; titles are a best-effort fallback.
 MeSH / Thesaurus: a vocabulary explorer — search by heading OR synonym ("heart attack" finds Myocardial Infarction, with the cross-reference shown).` },
   { heading: "02 — Select records and harvest", body:
     `Each card shows title, authors, journal, year, and its MeSH headings / ERIC descriptors / keywords as clickable chips.
@@ -260,8 +267,10 @@ interface ChipProps {
   draggable?: boolean; onDragStart?: (e: React.DragEvent) => void;
   field?: string; onFieldChange?: (term: string, field: string) => void; onRemove?: (term: string) => void;
   onDetails?: () => void; detailsOpen?: boolean;
+  /** Offer the full-text field: true only where the source can search full text */
+  fullText?: boolean;
 }
-function Chip({ c, term, type, selected, onClick, draggable, onDragStart, field, onFieldChange, onRemove, onDetails, detailsOpen }: ChipProps) {
+function Chip({ c, term, type, selected, onClick, draggable, onDragStart, field, onFieldChange, onRemove, onDetails, detailsOpen, fullText }: ChipProps) {
   const colors = chipColors(c, type, selected);
   const handleKey = (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick?.(); } };
   const border = `1px solid ${colors.color}40`;
@@ -275,7 +284,8 @@ function Chip({ c, term, type, selected, onClick, draggable, onDragStart, field,
         <select value={field || "tiab"} aria-label={`Search field for ${term}`}
           onChange={e => { e.stopPropagation(); onFieldChange(term, e.target.value); }} onClick={e => e.stopPropagation()}
           style={{ fontSize: 10, fontFamily: MONO, color: colors.color, background: "transparent", border: "none", borderLeft: border, marginLeft: 2, padding: "0 4px", cursor: "pointer", outline: "none" }}>
-          {KW_FIELDS.map(f => <option key={f.tag} value={f.tag}>{f.tag}</option>)}
+          {/* A keyword already marked full text keeps showing it on another source, so the choice is never hidden */}
+          {KW_FIELDS.filter(f => f.tag !== "body" || fullText || field === "body").map(f => <option key={f.tag} value={f.tag}>{f.tag === "body" ? "full text" : f.tag}</option>)}
         </select>
       )}
       {onDetails && (
@@ -462,6 +472,7 @@ function QueryBox({ c, query, copyState, onCopy, source }: { c: Theme; query: st
         {copyState === "failed" && <div role="alert" style={{ fontSize: 11.5, color: c.error, alignSelf: "center" }}>Copying was blocked here — select the string above and copy it by hand.</div>}
         {linkError && <div role="alert" style={{ fontSize: 11.5, color: c.error, alignSelf: "center" }}>Host blocked opening the link — copy the string above and paste it into {SOURCE_LABEL[source]} directly.</div>}
       </div>
+      {source === "pmc" && <p style={{ margin: "10px 0 0", fontSize: 11.5, color: c.ink3, lineHeight: 1.5, fontFamily: SANS }}>{PMC_COVERAGE_NOTE}</p>}
     </div>
   );
 }
@@ -730,9 +741,9 @@ function BooleanBuilder({ c, source, pool, kwFields, onFieldChange }: BuilderPro
 
   const vocabPool = source === "eric" ? pool.eric : pool.mesh;
   const vocabType: ChipType = source === "eric" ? "eric" : "mesh";
-  const queryPool = source === "eric" ? pool.ericQueries : source === "trials" ? pool.ctQueries : pool.queries;
+  const queryPool = sourceQueries(pool, source);
 
-  const subPool: Pool = { ...pool, keywords: [...selKw], mesh: source !== "eric" ? [...selVocab] : [], eric: source === "eric" ? [...selVocab] : [], queries: source === "pubmed" ? [...selQ] : [], ericQueries: source === "eric" ? [...selQ] : [], ctQueries: source === "trials" ? [...selQ] : [] };
+  const subPool: Pool = { ...pool, keywords: [...selKw], mesh: source !== "eric" ? [...selVocab] : [], eric: source === "eric" ? [...selVocab] : [], queries: source === "pubmed" ? [...selQ] : [], ericQueries: source === "eric" ? [...selQ] : [], ctQueries: source === "trials" ? [...selQ] : [], pmcQueries: source === "pmc" ? [...selQ] : [] };
   const query = buildBooleanQuery(subPool, kwFields, { kwOp, vocabOp, joinOp }, source);
   const copy = () => copyQuery(query);
   const opSelect = { fontSize: 12, fontFamily: SANS, borderRadius: 4, border: `1px solid ${c.line}`, padding: "3px 6px", color: c.ink, background: c.surface } as const;
@@ -743,7 +754,7 @@ function BooleanBuilder({ c, source, pool, kwFields, onFieldChange }: BuilderPro
       {pool.keywords.length > 0 && (
         <div style={{ marginBottom: 12 }}>
           <div style={{ fontSize: 9.5, fontFamily: MONO, color: c.ink3, letterSpacing: 0.4, textTransform: "uppercase", marginBottom: 4 }}>Keywords</div>
-          <div style={{ display: "flex", flexWrap: "wrap" }}>{pool.keywords.map(t => <Chip key={t} c={c} term={t} type="keyword" selected={selKw.has(t)} onClick={() => toggle(setSelKw)(t)} field={kwFields[t]} onFieldChange={onFieldChange} />)}</div>
+          <div style={{ display: "flex", flexWrap: "wrap" }}>{pool.keywords.map(t => <Chip key={t} c={c} term={t} type="keyword" selected={selKw.has(t)} onClick={() => toggle(setSelKw)(t)} field={kwFields[t]} onFieldChange={onFieldChange} fullText={source === "pmc"} />)}</div>
         </div>
       )}
       {vocabPool.length > 0 && (
@@ -765,6 +776,11 @@ function BooleanBuilder({ c, source, pool, kwFields, onFieldChange }: BuilderPro
           <label style={{ fontSize: 11, fontFamily: SANS, color: c.ink2 }}>Join <select value={joinOp} onChange={e => setJoinOp(e.target.value as any)} style={opSelect}><option>AND</option><option>OR</option></select></label>
         </div>
       )}
+      {source === "pmc" && pool.keywords.length > 0 && (
+        <p style={{ fontSize: 11.5, color: c.ink3, margin: "0 0 12px", fontFamily: SANS, lineHeight: 1.5 }}>
+          Each keyword is searched in the title and abstract unless you choose <strong>full text</strong> on its chip. Full text finds terms that never reach an abstract, and many more records with them.
+        </p>
+      )}
       {query && <QueryBox c={c} query={query} copyState={copyState} onCopy={copy} source={source} />}
     </div>
   );
@@ -781,7 +797,7 @@ function FrameworkBuilder({ c, source, pool, kwFields }: BuilderProps) {
   const fw = fwKey === "Custom" ? { ...FRAMEWORKS.Custom, buckets: customBuckets } : FRAMEWORKS[fwKey];
   const vocabPool = source === "eric" ? pool.eric : pool.mesh;
   const vocabType: ChipType = source === "eric" ? "eric" : "mesh";
-  const queryPool = source === "eric" ? pool.ericQueries : source === "trials" ? pool.ctQueries : pool.queries;
+  const queryPool = sourceQueries(pool, source);
   const allTerms = [...pool.keywords, ...vocabPool, ...queryPool];
   const placed = new Set(Object.values(buckets).flat());
   const unplaced = allTerms.filter(t => !placed.has(t));
@@ -883,7 +899,7 @@ function ReviewSeed() {
   // Set while the list shows a snowballing's candidates and not a search or
   // lookup. `back` is the list it was run from, so the seeds are one click away.
   const [snowball, setSnowball] = useState<{ report: SnowballReport; back: { articles: Article[]; total: number; selected: Set<string>; page: number } | null } | null>(null);
-  const [pool, setPool] = useState<Pool>({ keywords: [], mesh: [], eric: [], queries: [], ericQueries: [], ctQueries: [] });
+  const [pool, setPool] = useState<Pool>({ keywords: [], mesh: [], eric: [], queries: [], ericQueries: [], ctQueries: [], pmcQueries: [] });
   // Reporting foundations, no UI of their own yet: where each pooled term came
   // from, and every search actually executed (date + count per database, which
   // PRISMA-S requires and nothing can reconstruct after the fact).
@@ -982,7 +998,7 @@ function ReviewSeed() {
 
   const setField = (term: string, field: string) => setKwFields(p => ({ ...p, [term]: field }));
   const poolKey = (t: "keyword" | "vocab" | "query"): keyof Pool =>
-    t === "keyword" ? "keywords" : t === "vocab" ? (source === "eric" ? "eric" : "mesh") : (source === "eric" ? "ericQueries" : source === "trials" ? "ctQueries" : "queries");
+    t === "keyword" ? "keywords" : t === "vocab" ? (source === "eric" ? "eric" : "mesh") : (source === "eric" ? "ericQueries" : source === "trials" ? "ctQueries" : source === "pmc" ? "pmcQueries" : "queries");
   // Term provenance — a SIDECAR to the pool, deliberately not part of it, so
   // the query builders keep taking plain string arrays and the cross-repo
   // query-parity fixtures stay untouched. `from` is how the term ENTERED the
@@ -1000,7 +1016,7 @@ function ReviewSeed() {
   };
   const addToPool = (t: "keyword" | "vocab" | "query", term: string, prov?: { from?: TermOrigin; ids?: string[] }) => {
     const key = poolKey(t);
-    setPool(p => p[key].includes(term) ? p : { ...p, [key]: [...p[key], term] });
+    setPool(p => (p[key] ?? []).includes(term) ? p : { ...p, [key]: [...(p[key] ?? []), term] });
     // Recorded even when already pooled — a second record carrying the same
     // term is still evidence worth keeping.
     recordProv(key, term, prov);
@@ -1130,7 +1146,7 @@ function ReviewSeed() {
     setTab("harvest");
   };
 
-  const totalHarvested = pool.keywords.length + pool.mesh.length + pool.eric.length + pool.queries.length + pool.ericQueries.length + pool.ctQueries.length;
+  const totalHarvested = pool.keywords.length + pool.mesh.length + pool.eric.length + pool.queries.length + pool.ericQueries.length + pool.ctQueries.length + (pool.pmcQueries?.length ?? 0);
 
   const summary = summarize({
     sourceLabel: SOURCE_LABEL[source], vocabLabel: source === "eric" ? "Thesaurus" : "MeSH", mode, query,
@@ -1192,7 +1208,7 @@ function ReviewSeed() {
         <div style={{ background: c.ink, color: c.bg, borderBottom: `1px solid ${c.line}` }}>
           <div style={{ padding: "24px 20px" }}>
             <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.8, fontFamily: SERIF, fontStyle: "italic", fontWeight: 400 }}>
-              ReviewSeed builds systematic and scoping review search strings across PubMed, ClinicalTrials.gov, and ERIC.
+              ReviewSeed builds systematic and scoping review search strings across PubMed, PubMed Central, ClinicalTrials.gov, and ERIC.
               Search or paste citations to harvest each source's real controlled vocabulary and keywords, explore MeSH or
               the ERIC Thesaurus directly (synonyms, scope notes, broader/narrower hierarchy), then assemble a Boolean or
               ten-framework (PICO, PECO, SPIDER, PCC, and more) search string in the target database's own syntax. All
@@ -1206,7 +1222,7 @@ function ReviewSeed() {
         {/* Source switcher */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
           <SectionLabel c={c}>01 — Find records</SectionLabel>
-          {segmented(c, source, setSource, [{ k: "pubmed", l: "PubMed" }, { k: "trials", l: "Trials" }, { k: "eric", l: "ERIC" }])}
+          {segmented(c, source, setSource, [{ k: "pubmed", l: "PubMed" }, { k: "pmc", l: "PMC" }, { k: "trials", l: "Trials" }, { k: "eric", l: "ERIC" }])}
         </div>
 
         {/* Mode tabs — underline style, matching the site */}
@@ -1223,8 +1239,13 @@ function ReviewSeed() {
           {mode === "search" && (
             <div>
               <input value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => e.key === "Enter" && doSearch(1)}
-                placeholder={source === "eric" ? "e.g. reading intervention elementary" : source === "trials" ? "e.g. asthma inhaled corticosteroid" : "e.g. burnout clinicians mindfulness"}
+                placeholder={source === "eric" ? "e.g. reading intervention elementary" : source === "trials" ? "e.g. asthma inhaled corticosteroid" : source === "pmc" ? 'e.g. "Edinburgh Postnatal Depression Scale"[body] AND "fathers"[tiab]' : "e.g. burnout clinicians mindfulness"}
                 aria-label={`Search ${SOURCE_LABEL[source]}`} style={inputStyle(c)} />
+              {source === "pmc" && (
+                <p style={{ margin: "8px 0 0", fontSize: 11.5, color: c.ink3, lineHeight: 1.5 }}>
+                  PubMed Central searches the full text of articles. Tag each term: <span style={{ fontFamily: MONO }}>[body]</span> for anywhere in the article, <span style={{ fontFamily: MONO }}>[tiab]</span> for title and abstract. A term with no tag is also searched in reference lists.
+                </p>
+              )}
               <button onClick={() => doSearch(1)} disabled={loading || !query.trim()} style={{ ...primaryBtn(c, loading || !query.trim()), marginTop: 12, width: "100%" }}>
                 {loading ? "Searching…" : `Search ${SOURCE_LABEL[source]}`}
               </button>
@@ -1238,7 +1259,7 @@ function ReviewSeed() {
           {mode === "paste" && (
             <div>
               <textarea value={pasteText} onChange={e => setPasteText(e.target.value)} rows={6}
-                placeholder="Paste a reference list. PMID: 30567716 / EJ1234567 / NCT01234567 / 10.1007/s10459-018-9865-9 — or plain text references."
+                placeholder="Paste a reference list. PMID: 30567716 / PMC13875383 / EJ1234567 / NCT01234567 / 10.1007/s10459-018-9865-9 — or plain text references."
                 aria-label="Paste citations"
                 style={{ width: "100%", padding: "10px 12px", background: c.surface, border: `1px solid ${c.line}`, borderRadius: 4, fontSize: 12, color: c.ink, fontFamily: MONO, boxSizing: "border-box", lineHeight: 1.55, resize: "none" }} />
               <button onClick={doLookup} disabled={loading || !pasteText.trim()} style={{ ...primaryBtn(c, loading || !pasteText.trim()), marginTop: 12 }}>
@@ -1287,6 +1308,10 @@ function ReviewSeed() {
                 {pulledSummary(articles)}{mode === "paste" && !snowball ? " A lookup leaves such records unticked; tick one by hand to harvest or export it." : " Each is marked below."}
               </div>
             )}
+            {/* A PubMed Central count is never the whole picture */}
+            {source === "pmc" && !snowball && (
+              <p style={{ margin: "0 0 12px", fontSize: 11.5, color: c.ink2, lineHeight: 1.5 }}>{PMC_COVERAGE_NOTE}</p>
+            )}
             {/* No badges on these sources means "not checked", not "none retracted" */}
             {flagCoverageNote(source) && (
               <p style={{ margin: "0 0 12px", fontSize: 11.5, color: c.ink3, lineHeight: 1.5 }}>{flagCoverageNote(source)}</p>
@@ -1311,7 +1336,7 @@ function ReviewSeed() {
                         <button onClick={e => { e.stopPropagation(); doAuthorSearch(name); }} style={{ background: "none", border: "none", padding: 0, color: c.ink3, textDecoration: "underline", cursor: "pointer", fontSize: 11.5, fontFamily: SANS }}>{name}</button>
                       </span>
                     ))}
-                    {" "}· {a.journal}{a.year ? ` (${a.year})` : ""} · {a.pmid}{a.ctStatus ? ` · ${a.ctStatus}` : ""}
+                    {" "}· {a.journal}{a.year ? ` (${a.year})` : ""} · {a.pmid}{a.pubmedId ? ` · PMID ${a.pubmedId}` : ""}{a.ctStatus ? ` · ${a.ctStatus}` : ""}
                   </div>
                   {snowball?.report.links[a.pmid] && (
                     <div style={{ fontSize: 11.5, color: c.accent, marginBottom: 6, fontFamily: SANS, fontWeight: 500 }}>
@@ -1353,7 +1378,7 @@ function ReviewSeed() {
               </div>
             ) : (
               <>
-                {pool.keywords.length > 0 && <div style={{ marginBottom: 14 }}><div style={{ fontSize: 9.5, fontFamily: MONO, color: c.ink3, letterSpacing: 0.4, textTransform: "uppercase", marginBottom: 4 }}>Keywords ({pool.keywords.length})</div><div style={{ display: "flex", flexWrap: "wrap" }}>{pool.keywords.map(t => <Chip key={t} c={c} term={t} type="keyword" field={kwFields[t]} onFieldChange={setField} onRemove={t => setPool(p => ({ ...p, keywords: p.keywords.filter(x => x !== t) }))} />)}</div></div>}
+                {pool.keywords.length > 0 && <div style={{ marginBottom: 14 }}><div style={{ fontSize: 9.5, fontFamily: MONO, color: c.ink3, letterSpacing: 0.4, textTransform: "uppercase", marginBottom: 4 }}>Keywords ({pool.keywords.length})</div><div style={{ display: "flex", flexWrap: "wrap" }}>{pool.keywords.map(t => <Chip key={t} c={c} term={t} type="keyword" field={kwFields[t]} onFieldChange={setField} fullText={source === "pmc"} onRemove={t => setPool(p => ({ ...p, keywords: p.keywords.filter(x => x !== t) }))} />)}</div></div>}
                 {pool.mesh.length > 0 && (
                   <div style={{ marginBottom: 14 }}>
                     <div style={{ fontSize: 9.5, fontFamily: MONO, color: c.ink3, letterSpacing: 0.4, textTransform: "uppercase", marginBottom: 4 }}>MeSH Headings ({pool.mesh.length})</div>
@@ -1380,10 +1405,10 @@ function ReviewSeed() {
                     {synPanel?.vocab === "eric" && <SynPanel c={c} panel={synPanel} expanded={synExpanded} setExpanded={setSynExpanded} pool={pool} onAddKeyword={addKeyword} onAddVocab={addVocabTerm} />}
                   </div>
                 )}
-                {([["queries", "PubMed advanced snippets"], ["ericQueries", "ERIC advanced snippets"], ["ctQueries", "Trials advanced snippets"]] as [keyof Pool, string][]).map(([key, label]) => pool[key].length > 0 && (
+                {([["queries", "PubMed advanced snippets"], ["pmcQueries", "PubMed Central advanced snippets"], ["ericQueries", "ERIC advanced snippets"], ["ctQueries", "Trials advanced snippets"]] as [keyof Pool, string][]).map(([key, label]) => (pool[key] ?? []).length > 0 && (
                   <div key={key} style={{ marginBottom: 14 }}>
-                    <div style={{ fontSize: 9.5, fontFamily: MONO, color: c.ink3, letterSpacing: 0.4, textTransform: "uppercase", marginBottom: 4 }}>{label} ({pool[key].length})</div>
-                    <div style={{ display: "flex", flexWrap: "wrap" }}>{pool[key].map((t: string) => <Chip key={t} c={c} term={t} type="query" onRemove={r => setPool(p => ({ ...p, [key]: p[key].filter((x: string) => x !== r) }))} />)}</div>
+                    <div style={{ fontSize: 9.5, fontFamily: MONO, color: c.ink3, letterSpacing: 0.4, textTransform: "uppercase", marginBottom: 4 }}>{label} ({(pool[key] ?? []).length})</div>
+                    <div style={{ display: "flex", flexWrap: "wrap" }}>{(pool[key] ?? []).map((t: string) => <Chip key={t} c={c} term={t} type="query" onRemove={r => setPool(p => ({ ...p, [key]: (p[key] ?? []).filter((x: string) => x !== r) }))} />)}</div>
                   </div>
                 ))}
               </>
@@ -1395,7 +1420,7 @@ function ReviewSeed() {
       </main>
 
       <footer style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", padding: "16px 18px 24px", borderTop: `1px solid ${c.line}`, fontSize: 11, color: c.ink3, fontFamily: SANS }}>
-        <span>ReviewSeed MCP App · queries PubMed, ClinicalTrials.gov, and ERIC's public APIs directly · no data is stored</span>
+        <span>ReviewSeed MCP App · queries PubMed, PubMed Central, ClinicalTrials.gov, and ERIC's public APIs directly · no data is stored</span>
         {/* The panel is long, so folding it should not mean scrolling back up */}
         <button type="button" onClick={hideFromFoot} aria-label="Hide this panel" style={tbBtn(c)}>▴ Hide</button>
       </footer>

@@ -35,6 +35,8 @@ interface LinkableRecord {
   pmid?: string;
   doi?: string;
   src?: Source;
+  /** PubMed Central records only: the PMID of the same article, when it has one. */
+  pubmedId?: string;
 }
 
 /**
@@ -58,8 +60,14 @@ export function libkeyUrl(rec: LinkableRecord, source?: Source): string | null {
   // across all three sources, so the shape is what distinguishes it from an
   // ERIC accession or an NCT id — never trust the field name alone.
   const looksLikePmid = /^\d{1,9}$/.test(id);
-  if (looksLikePmid && src !== "eric" && src !== "trials") {
+  if (looksLikePmid && src !== "eric" && src !== "trials" && src !== "pmc") {
     return `${LIBKEY_BASE}/${id}`;
+  }
+  // A PubMed Central record is keyed by its PMCID, which LibKey does not take.
+  // Its PMID, when it has one, is in `pubmedId`.
+  const twin = String(rec.pubmedId ?? "").trim();
+  if (src === "pmc" && /^\d{1,9}$/.test(twin)) {
+    return `${LIBKEY_BASE}/${twin}`;
   }
   if (doi) {
     // Accept a DOI however it arrives; LibKey wants the bare form.

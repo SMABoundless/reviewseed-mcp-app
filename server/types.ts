@@ -1,8 +1,8 @@
-// Shared types across all three source adapters. One unified Article shape —
-// `pmid` doubles as the generic record key (PMID / ERIC accession / NCT id)
-// so pool, harvest, and list plumbing work unchanged across sources.
+// Shared types across all four source adapters. One unified Article shape —
+// `pmid` doubles as the generic record key (PMID / PMCID / ERIC accession /
+// NCT id) so pool, harvest, and list plumbing work unchanged across sources.
 
-export type Source = "pubmed" | "eric" | "trials";
+export type Source = "pubmed" | "pmc" | "eric" | "trials";
 
 export interface Article {
   src: Source;
@@ -22,6 +22,10 @@ export interface Article {
   // or a chapter of one. A journal article carries no `kind`. Exports read it
   // to type the record, since nothing else on the record says it is a book.
   kind?: "book" | "chapter";
+  // PubMed Central only: the PMID of the same article in PubMed, when it has
+  // one. A PMC record's key (`pmid`) is its PMCID, so this is where the PMID
+  // goes. About one PMC record in eleven has no PubMed record and carries none.
+  pubmedId?: string;
   peerReviewed?: boolean;
   ctStatus?: string;
   hasResults?: boolean;

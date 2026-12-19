@@ -1,8 +1,8 @@
 # ReviewSeed MCP App
 
-An MCP App that renders the full [ReviewSeed](https://reviewseed.library.northwestern.edu) interface inline inside a compatible host (such as Claude). Helps researchers build systematic review and scoping review search strings across **PubMed, ClinicalTrials.gov, and ERIC** — searching each source, exploring the MeSH/ERIC Thesaurus vocabulary (synonyms, scope notes, broader/narrower hierarchy), harvesting terms from records, and assembling a Boolean or ten-framework (PICO, PECO, SPIDER, PCC, and six others) search string.
+An MCP App that renders the full [ReviewSeed](https://reviewseed.library.northwestern.edu) interface inline inside a compatible host (such as Claude). Helps researchers build systematic review and scoping review search strings across **PubMed, PubMed Central, ClinicalTrials.gov, and ERIC** — searching each source, exploring the MeSH/ERIC Thesaurus vocabulary (synonyms, scope notes, broader/narrower hierarchy), harvesting terms from records, and assembling a Boolean or ten-framework (PICO, PECO, SPIDER, PCC, and six others) search string.
 
-Built with the [MCP Apps framework](https://apps.extensions.modelcontextprotocol.io/api/) (`@modelcontextprotocol/ext-apps`). Sibling to the [ReviewSeed website](https://github.com/nulib-ds/reviewseed) — this app mirrors the same three-source, vocabulary-explorer, ten-framework functionality as an MCP surface, plus tools (`reviewseed_vocab_search`, `reviewseed_assemble_query`) that are useful even when Claude never opens the UI.
+Built with the [MCP Apps framework](https://apps.extensions.modelcontextprotocol.io/api/) (`@modelcontextprotocol/ext-apps`). Sibling to the [ReviewSeed website](https://github.com/nulib-ds/reviewseed) — this app mirrors the same four-source, vocabulary-explorer, ten-framework functionality as an MCP surface, plus tools (`reviewseed_vocab_search`, `reviewseed_assemble_query`) that are useful even when Claude never opens the UI.
 
 ---
 
@@ -45,7 +45,7 @@ To update later, run `git pull && npm install && npm run build` in the same fold
 
 When Claude calls the `reviewseed_open` tool, the host renders the ReviewSeed UI inline:
 
-1. **Search** PubMed, ClinicalTrials.gov, or ERIC — or **paste a reference list** (PMIDs/DOIs, EJ/ED numbers, NCT ids), or build a **field-specific Advanced Search**
+1. **Search** PubMed, PubMed Central (the only source that searches full text), ClinicalTrials.gov, or ERIC — or **paste a reference list** (PMIDs/DOIs, PMCIDs, EJ/ED numbers, NCT ids), or build a **field-specific Advanced Search**
 2. **Explore the vocabulary** directly — search MeSH or the ERIC Thesaurus by heading OR synonym, expand a row for its scope note, entry terms, and broader/narrower hierarchy
 3. **Snowball** from PubMed records you trust: the records they cite and the records that cite them, the best-connected first
 4. **Harvest** MeSH headings, ERIC descriptors, and author keywords from selected records
@@ -92,7 +92,7 @@ Claude / Host
 | Tool | Typically called by | Description |
 |---|---|---|
 | `reviewseed_open` | Claude | Opens the UI in the host |
-| `reviewseed_search` | UI or Claude | Search PubMed / ERIC / ClinicalTrials.gov. `detail: "brief"` drops abstracts for roughly a quarter of the size (also on lookup, advanced search and author search) |
+| `reviewseed_search` | UI or Claude | Search PubMed / PubMed Central / ERIC / ClinicalTrials.gov. A PubMed Central result carries `coverageNote` and `openInPmc`. `detail: "brief"` drops abstracts for roughly a quarter of the size (also on lookup, advanced search and author search) |
 | `reviewseed_lookup` | UI or Claude | Resolve pasted citations to records. Anything that produced no record comes back in `unmatched`: an identifier the source has no record for, or an entry with no identifier it accepts |
 | `reviewseed_snowball` | UI or Claude | Snowball from up to 50 PubMed records: the works they cite and the works that cite them, read from OpenAlex, ranked by how many of the seeds each is linked to and returned as ordinary PubMed records. Reports seeds OpenAlex does not hold, seeds whose citing list was cut, and a methods paragraph |
 | `reviewseed_advanced_search` | UI or Claude | List field options, or assemble + run a multi-row field query |
@@ -116,9 +116,12 @@ Claude / Host
 
 ```
 server/
-  types.ts            unified Article/Pool/VocabRow types across all 3 sources
+  types.ts            unified Article/Pool/VocabRow types across all 4 sources
   rate-limit.ts        shared ~2.85 req/sec limiter factory (one instance per upstream API)
   pubmed.ts            E-utilities: esearch/efetch, PUBMED_FIELDS, lookup, author search
+  pmc.ts               PubMed Central through E-utilities (db=pmc): search, lookup, author search;
+                        a record that is also in PubMed is read with pubmed.ts's reader
+  pmc-syntax.ts        PMC's query syntax, pure: field tags, PMC_FIELDS, the tags PMC misreads, the coverage note
   mesh.ts               NLM SPARQL: vocab search, scope note, entry terms, hierarchy
   eric.ts               ERIC Solr API: search, lookup, ERIC_ADV_FIELDS, term formatting
   eric-thesaurus.ts    ships the annual Use-For/broader/narrower snapshot (see assets/) — ERIC's
@@ -299,19 +302,49 @@ To list this server in the [MCP Registry](https://registry.modelcontextprotocol.
 
 All public, no API key required for standard use:
 
-- [NCBI E-utilities](https://www.ncbi.nlm.nih.gov/books/NBK25500/) — PubMed. Unauthenticated rate limit 3 req/sec.
+- [NCBI E-utilities](https://www.ncbi.nlm.nih.gov/books/NBK25500/) — PubMed and PubMed Central (`db=pmc`). Unauthenticated rate limit 3 req/sec.
 - [NLM MeSH Lookup / SPARQL](https://id.nlm.nih.gov/mesh/) — vocabulary explorer.
 - [ERIC](https://eric.ed.gov/?api) (`api.ies.ed.gov/eric/`) — no sort, no DOI field, no author-keyword field.
 - [ClinicalTrials.gov v2](https://clinicaltrials.gov/data-api/api) — Essie `AREA[...]` query syntax, token-based paging.
 - [OpenAlex](https://developers.openalex.org/) — citation links only, for snowballing. Without a key, requests share a small daily allowance with everyone on the same IP address.
 
 Optional: set `NCBI_API_KEY` (free, from your [NCBI account settings](https://account.ncbi.nlm.nih.gov/settings/))
-in the server's environment to raise PubMed's limit to 10 req/sec — the server then paces at ~9/sec instead of ~2.85.
+in the server's environment to raise the limit for PubMed and PubMed Central to 10 req/sec — the server then paces at ~9/sec instead of ~2.85.
 For Claude Desktop, add it under the `"reviewseed"` entry's `"env"` in `claude_desktop_config.json`. Unset, nothing changes.
 
 Optional: set `OPENALEX_API_KEY` (free, from [openalex.org/settings/api-key](https://openalex.org/settings/api-key)) the same way.
 It gives this install its own daily allowance for snowballing, ten times the shared one. Unset, snowballing still works
 until the shared allowance for your IP address runs out, and then says so.
+
+### PubMed Central
+
+PubMed Central (`source: "pmc"`) is the one source here that searches the full text of articles. It is offered as an
+addition to a PubMed search, never as a replacement: it holds about 28% of PubMed's records (checked December 2026),
+mostly from recent years. Every PubMed Central result says so in `coverageNote`, and the panel shows the same note
+above the results and beside a built query.
+
+- **Records.** A record's key (`pmid`, the key every source uses) is its PMCID. About ten in eleven records are also
+  in PubMed; those carry the PMID in `pubmedId`, and their abstract, MeSH headings, author keywords and publication
+  types are read from the PubMed record, since PMC's own XML has no MeSH. A record PubMed Central holds on its own
+  is read from PMC's XML: abstract and author keywords, no headings.
+- **Full text is searched, never downloaded or shown.** E-utilities is one of the routes PMC approves for automated
+  use. Article licences vary, and nothing here redistributes an article.
+- **Field tags.** A keyword is searched in title and abstract (`[tiab]`) unless it is set to full text (`[body]`),
+  one keyword at a time. The builder never writes a keyword with no tag, because PMC's All Fields also searches
+  reference lists: a term matches every article that merely cites a paper with that term in its title.
+- **Tags that mean something else.** PMC has no `[pt]`, `[ab]`, `[ot]`, `[doi]` and several other PubMed tags. It
+  does not reject them; it searches All Fields instead, without saying so. `[tw]` searches the full text there, not
+  the title, abstract and headings as in PubMed. `reviewseed_lint_query` reports each of these (`pmc-field-tag`),
+  and a term with no tag (`pmc-reference-lists`). The advanced search offers only tags PMC has.
+- **No methodological filters.** The published PubMed filters rest on tags PMC lacks, and none has been validated
+  against it, so `reviewseed_hedges` lists none for `pmc` and refuses to attach one.
+- **The tuning ladder** runs a full-text rung ("Free text broadened to full text") in place of the All Fields rung.
+- **Lookup** takes PMCIDs, PMIDs and DOIs. A PMID or DOI whose article PubMed Central does not hold is reported
+  in `unmatched`.
+- **Exports** give the PMCID as the accession number and name the database as PubMed Central.
+
+These facts were checked against the live service in December 2026; PMC's own documentation of its search fields
+is thin, so the lists in `server/pmc-syntax.ts` come from testing each tag.
 
 ### Snowballing
 
@@ -326,7 +359,7 @@ how it is linked ("cited by seeds 1 and 4; cites seed 2"). **Back to the seeds**
 - **PubMed only.** A candidate is taken only if it has a PubMed record, because that is where its MeSH headings come
   from. Books, theses, preprints and journals PubMed does not index are left out. `snowball.citedNotInPubmed` counts
   the cited works dropped for that reason (they were never candidates); `snowball.notReturnedByPubmed` is a different
-  count, the ranked candidates PubMed returned no record for. ERIC and ClinicalTrials.gov records cannot be snowballed.
+  count, the ranked candidates PubMed returned no record for. ERIC and ClinicalTrials.gov records cannot be snowballed. A PubMed Central record that is also in PubMed can be, by its `pubmedId`; the panel's Snowball button is on PubMed results only.
 - **Heavily cited seeds are cut.** Up to 1,000 citing records are read for each seed, the most cited first
   (`citationsPerSeed`; `citingOrder: "newest"` takes the newest instead). This is the OpenAlex MCP app's default too:
   a lower one, taken most cited first, leaves out the newest citing records. `snowball.notes` names the seeds cut.
@@ -359,6 +392,9 @@ This reads only what the record itself says. ERIC and ClinicalTrials.gov records
 own (ERIC's are document kinds, a trial's are its study type and phase), but none that marks a retraction, and
 an article that an expression of concern was published *about* is not detected, so no badge is not proof that a
 record is sound. The panel says so above ERIC and ClinicalTrials.gov results.
+
+A PubMed Central record that is also in PubMed is checked from its PubMed publication types. One that PubMed Central
+holds on its own is flagged only when its title is stamped, and the panel says so above PubMed Central results.
 
 ### Exporting records from the panel
 

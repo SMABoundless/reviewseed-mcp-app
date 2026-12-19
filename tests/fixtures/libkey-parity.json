@@ -77,6 +77,21 @@
       "name": "a whitespace-only DOI is not a link",
       "record": { "src": "eric", "pmid": "EJ1", "doi": "   " },
       "expected": null
+    },
+    {
+      "name": "a PubMed Central record links by the PMID of its PubMed twin, not by its PMCID",
+      "record": { "src": "pmc", "pmid": "PMC13875383", "pubmedId": "43201880", "doi": "10.1136/bmjph-2026-005208" },
+      "expected": "https://libkey.io/43201880"
+    },
+    {
+      "name": "a PubMed Central record with no PubMed twin links by its DOI",
+      "record": { "src": "pmc", "pmid": "PMC12701459", "doi": "10.1093/pch/pxaf116.079" },
+      "expected": "https://libkey.io/10.1093/pch/pxaf116.079"
+    },
+    {
+      "name": "a PubMed Central record with neither a PMID nor a DOI has no link: a PMCID is not a LibKey identifier",
+      "record": { "src": "pmc", "pmid": "PMC12701459", "doi": "" },
+      "expected": null
     }
   ]
 }

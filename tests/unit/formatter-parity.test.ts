@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ericKwTerm, ericDescTerm, ericAssembleTerm } from "../../server/eric.js";
 import { ctKwTerm, ctMeshTerm, ctAssembleTerm } from "../../server/trials.js";
+import { pmcAssembleTerm, pmcKwTerm, pmcSearchUrl } from "../../server/pmc-syntax.js";
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "fixtures", "formatter-parity.json");
 const fixtures = JSON.parse(fs.readFileSync(FIXTURES, "utf-8")) as {
@@ -17,6 +18,7 @@ const fixtures = JSON.parse(fs.readFileSync(FIXTURES, "utf-8")) as {
 // same way — if a formatter is ever renamed on one side, this table breaks.
 const FNS: Record<string, (...a: any[]) => string> = {
   ericKwTerm, ericDescTerm, ericAssembleTerm, ctKwTerm, ctMeshTerm, ctAssembleTerm,
+  pmcKwTerm, pmcAssembleTerm, pmcSearchUrl,
 };
 
 test("formatter fixtures are non-empty", () => {

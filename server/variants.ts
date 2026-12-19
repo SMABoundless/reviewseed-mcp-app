@@ -54,6 +54,7 @@ export interface VariantSet {
 const withAllPools = (p: Pool): Pool => ({
   keywords: p.keywords ?? [], mesh: p.mesh ?? [], eric: p.eric ?? [],
   queries: p.queries ?? [], ericQueries: p.ericQueries ?? [], ctQueries: p.ctQueries ?? [],
+  pmcQueries: p.pmcQueries ?? [],
 });
 
 /** Force every keyword to one field tag, leaving other kinds untouched. */
@@ -133,10 +134,21 @@ export function buildQueryVariants(
     { ...p, mesh: [], eric: [] }, kwFields, opts,
     vocab.length === 0 ? "No subject headings pooled, so this is already the query as built." : undefined);
 
+  // PubMed Central's All Fields also searches every article's reference list,
+  // so it measures citations of the topic, not a ceiling for the keywords. Its
+  // broadening rung is full text, which no other source has.
   add("keywords-all-fields", "Free text broadened to all fields",
     "The recall ceiling for your keywords: what searching every field, not just title and abstract, would add.",
     p, forceFields(p, "all"), opts,
-    kw.length === 0 ? "No keywords to broaden." : undefined);
+    source === "pmc" ? "Not run for PubMed Central: All Fields there also searches reference lists. The full-text rung takes its place."
+      : kw.length === 0 ? "No keywords to broaden." : undefined);
+
+  if (source === "pmc") {
+    add("keywords-full-text", "Free text broadened to full text",
+      "What searching the whole article, not just title and abstract, would add: terms that never reach an abstract, at a cost in precision.",
+      p, forceFields(p, "body"), opts,
+      kw.length === 0 ? "No keywords to broaden." : undefined);
+  }
 
   add("keywords-title-only", "Free text narrowed to titles",
     "The precision floor: how much survives if a keyword must appear in the title.",

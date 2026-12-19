@@ -109,9 +109,11 @@ export interface SearchProtocol {
 // PRISMA-S wants the database AND the platform/interface it was searched
 // through — "PubMed" alone is an incomplete citation. All three of ours are
 // searched via their own public API rather than a vendor platform, which is
-// itself the reportable fact.
+// itself the reportable fact. PubMed Central is its own database, reached
+// through the same E-utilities as PubMed, and is reported as such.
 const SOURCE_META: Record<Source, { label: string; platform: string; api: string }> = {
   pubmed: { label: "PubMed", platform: "NCBI E-utilities (unauthenticated)", api: "https://eutils.ncbi.nlm.nih.gov/entrez/eutils" },
+  pmc:    { label: "PubMed Central", platform: "NCBI E-utilities, PMC database (unauthenticated)", api: "https://eutils.ncbi.nlm.nih.gov/entrez/eutils" },
   eric:   { label: "ERIC",   platform: "ERIC public API (api.ies.ed.gov)",   api: "https://api.ies.ed.gov/eric/" },
   trials: { label: "ClinicalTrials.gov", platform: "ClinicalTrials.gov API v2", api: "https://clinicaltrials.gov/api/v2/" },
 };
@@ -125,11 +127,14 @@ const KIND_BY_POOL: Record<PoolKey, TermKind> = {
   queries: "query",
   ericQueries: "query",
   ctQueries: "query",
+  pmcQueries: "query",
 };
 
 // Fixed emission order. Reports render in this order and the parity fixtures
 // compare serialized JSON, so this is load-bearing — don't reorder casually.
-const POOL_ORDER: PoolKey[] = ["keywords", "mesh", "eric", "queries", "ericQueries", "ctQueries"];
+// pmcQueries came later and goes last, so every protocol written before it
+// keeps its order.
+const POOL_ORDER: PoolKey[] = ["keywords", "mesh", "eric", "queries", "ericQueries", "ctQueries", "pmcQueries"];
 
 export function buildSearchProtocol(input: ProtocolInput): SearchProtocol {
   const {
@@ -201,7 +206,7 @@ export function buildSearchProtocol(input: ProtocolInput): SearchProtocol {
       keywords: pool.keywords?.length ?? 0,
       mesh: pool.mesh?.length ?? 0,
       eric: pool.eric?.length ?? 0,
-      queries: (pool.queries?.length ?? 0) + (pool.ericQueries?.length ?? 0) + (pool.ctQueries?.length ?? 0),
+      queries: (pool.queries?.length ?? 0) + (pool.ericQueries?.length ?? 0) + (pool.ctQueries?.length ?? 0) + (pool.pmcQueries?.length ?? 0),
       terms: terms.length,
       selected: terms.filter(t => t.selected).length,
       seedRecords: seedRecords.length,

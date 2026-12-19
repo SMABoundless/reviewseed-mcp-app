@@ -21,7 +21,7 @@
 import { libkeyUrl } from "./libkey.js";
 import type { Article, Source } from "./types.js";
 
-/** Records as they arrive from any of the three adapters, with optional extras. */
+/** Records as they arrive from any of the four adapters, with optional extras. */
 export type ExportRecord = Partial<Article> & { pmid: string };
 
 const CRLF = "\r\n";
@@ -60,8 +60,11 @@ function risRecord(rec: ExportRecord, source?: Source): string {
   if (rec.abstract) lines.push(risLine("AB", rec.abstract.replace(/[\r\n]+/g, " ").trim()));
   if (rec.doi) lines.push(risLine("DO", rec.doi));
   if (rec.pmid) lines.push(risLine("AN", rec.pmid));
+  // A PubMed Central record's accession (AN) is its PMCID, and the database
+  // is named as PubMed Central, so the pair reads correctly in a reference manager.
   const db = (rec.src ?? source) === "eric" ? "ERIC"
     : (rec.src ?? source) === "trials" ? "ClinicalTrials.gov"
+    : (rec.src ?? source) === "pmc" ? "PubMed Central"
     : "PubMed";
   lines.push(risLine("DB", db));
   for (const k of rec.keywords ?? []) lines.push(risLine("KW", k));

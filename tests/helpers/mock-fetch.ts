@@ -135,3 +135,33 @@ export const ctJson = (studies: Array<{ nctId: string; title?: string; mesh?: st
       hasResults: false,
     })),
   });
+
+// PubMed Central. A document summary (esummary, db=pmc) names the PMCID and,
+// when the article is also in PubMed, its PMID. `uid` is the PMCID's number.
+export const pmcSummaryJson = (docs: Array<{ uid: string; pmid?: string; doi?: string; title?: string; authors?: string[]; journal?: string; year?: string; error?: boolean }>) =>
+  JSON.stringify({
+    result: {
+      uids: docs.map(d => d.uid),
+      ...Object.fromEntries(docs.map(d => [d.uid, d.error ? { uid: d.uid, error: "cannot get document summary" } : {
+        uid: d.uid,
+        title: d.title ?? "Untitled",
+        authors: (d.authors ?? ["Doe J"]).map(name => ({ name, authtype: "Author" })),
+        fulljournalname: d.journal ?? "Journal of Tests",
+        pubdate: `${d.year ?? "2024"} Mar 4`,
+        articleids: [
+          { idtype: "pmcid", value: `PMC${d.uid}` },
+          ...(d.pmid ? [{ idtype: "pmid", value: d.pmid }] : []),
+          ...(d.doi ? [{ idtype: "doi", value: d.doi }] : []),
+        ],
+      }])),
+    },
+  });
+
+// PMC's own XML (JATS), read only for a record that has no PubMed record.
+export const pmcJatsXml = (articles: Array<{ uid: string; abstract?: string; keywords?: string[] }>) =>
+  `<?xml version="1.0"?><pmc-articleset>${articles.map(a => `
+    <article><front><article-meta>
+      <article-id pub-id-type="pmcid">PMC${a.uid}</article-id>
+      <abstract><p>${a.abstract ?? "PMC abstract."}</p></abstract>
+      <kwd-group>${(a.keywords ?? []).map(k => `<kwd>${k}</kwd>`).join("")}</kwd-group>
+    </article-meta></front><body><p>Full text that is never read.</p></body></article>`).join("")}</pmc-articleset>`;
