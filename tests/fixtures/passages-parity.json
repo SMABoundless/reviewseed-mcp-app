@@ -1,0 +1,326 @@
+{
+  "_about": "Canonical cases for where a full-text keyword matched in a PubMed Central article. Run by this repo (tests/unit/passages-parity.test.ts against server/passages.ts) and by the website (tests/verify-parity.mjs against the page-globals in index.html). Change this file first, then both implementations.",
+  "perTerm": 3,
+  "reach": 160,
+  "terms": [
+    {
+      "query": "(\"wheez*\"[body] OR \"photovoice\"[tiab]) AND \"Edinburgh Postnatal Depression Scale\"[Body] AND asthma[tw] AND \"WHEEZ*\"[body] AND \"x\"[mh] AND fathers[body:~2] AND \"a  b\"[Body - All Words] AND \"*\"[body]",
+      "expected": [
+        "wheez*",
+        "Edinburgh Postnatal Depression Scale",
+        "asthma",
+        "fathers",
+        "a b"
+      ]
+    },
+    {
+      "query": "photovoice[tiab] AND \"Depression, Postpartum\"[mh]",
+      "expected": []
+    },
+    {
+      "query": "",
+      "expected": []
+    }
+  ],
+  "passages": [
+    {
+      "name": "title, abstract, keywords, sections, a caption, a list, entities and floating figures",
+      "xml": "<?xml version=\"1.0\"?><pmc-articleset><article><front><article-meta><title-group><article-title>Wheeze in <italic>young</italic> children</article-title></title-group>\n<abstract><sec><title>Background</title><p>We studied wheezing &amp; cough.</p></sec></abstract>\n<kwd-group><title>Keywords</title><kwd>Asthma</kwd><kwd>Wheeze</kwd></kwd-group></article-meta></front>\n<body><p>Opening paragraph with no section mentions WHEEZE once.</p>\n<sec><title>Methods</title><p>Parents completed the Edinburgh Postnatal&#x2010;Depression Scale (EPDS) at 6&nbsp;weeks.</p>\n<sec><title>Outcomes</title><p>Wheeze was recorded<xref ref-type=\"bibr\" rid=\"B1\">1</xref>; wheezes and wheezy episodes too.</p><p>H<sub>2</sub>O intake and wheeze.</p>\n<fig id=\"f1\"><label>Figure 1</label><caption><title>Wheeze by age</title><p>Children who wheeze, by age.</p></caption></fig>\n<p>A list:<list><list-item><p>first wheeze</p></list-item><list-item><p>second</p></list-item></list></p></sec></sec>\n<sec><title></title><p>Untitled section paragraph about edinburgh postnatal depression scale.</p></sec>\n</body><back><ref-list><ref><mixed-citation>Wheeze cohort study.</mixed-citation></ref></ref-list></back>\n<floats-group><table-wrap><caption><p>Table of wheeze rates.</p></caption><table-wrap-foot><p>Footnote mentions zebra.</p></table-wrap-foot></table-wrap></floats-group></article></pmc-articleset>",
+      "terms": [
+        "wheez*",
+        "wheeze",
+        "Edinburgh Postnatal Depression Scale",
+        "H2O",
+        "by age",
+        "first wheeze",
+        "zebra",
+        "cough",
+        "missing term"
+      ],
+      "expected": {
+        "status": "ok",
+        "terms": [
+          "wheez*",
+          "wheeze",
+          "Edinburgh Postnatal Depression Scale",
+          "H2O",
+          "by age",
+          "first wheeze",
+          "zebra",
+          "cough",
+          "missing term"
+        ],
+        "counts": {
+          "wheez*": 12,
+          "wheeze": 9,
+          "Edinburgh Postnatal Depression Scale": 2,
+          "H2O": 1,
+          "by age": 2,
+          "first wheeze": 1,
+          "zebra": 1,
+          "cough": 1,
+          "missing term": 0
+        },
+        "passages": [
+          {
+            "term": "wheez*",
+            "section": "Title",
+            "before": "",
+            "match": "Wheeze",
+            "after": " in young children"
+          },
+          {
+            "term": "wheez*",
+            "section": "Abstract",
+            "before": "We studied ",
+            "match": "wheezing",
+            "after": " & cough."
+          },
+          {
+            "term": "wheez*",
+            "section": "Keywords",
+            "before": "Asthma; ",
+            "match": "Wheeze",
+            "after": ""
+          },
+          {
+            "term": "wheeze",
+            "section": "Title",
+            "before": "",
+            "match": "Wheeze",
+            "after": " in young children"
+          },
+          {
+            "term": "wheeze",
+            "section": "Keywords",
+            "before": "Asthma; ",
+            "match": "Wheeze",
+            "after": ""
+          },
+          {
+            "term": "wheeze",
+            "section": "",
+            "before": "Opening paragraph with no section mentions ",
+            "match": "WHEEZE",
+            "after": " once."
+          },
+          {
+            "term": "Edinburgh Postnatal Depression Scale",
+            "section": "Methods",
+            "before": "Parents completed the ",
+            "match": "Edinburgh Postnatal‐Depression Scale",
+            "after": " (EPDS) at 6 weeks."
+          },
+          {
+            "term": "Edinburgh Postnatal Depression Scale",
+            "section": "",
+            "before": "Untitled section paragraph about ",
+            "match": "edinburgh postnatal depression scale",
+            "after": "."
+          },
+          {
+            "term": "H2O",
+            "section": "Outcomes",
+            "before": "",
+            "match": "H2O",
+            "after": " intake and wheeze."
+          },
+          {
+            "term": "by age",
+            "section": "Figure or table caption",
+            "before": "Wheeze ",
+            "match": "by age",
+            "after": ""
+          },
+          {
+            "term": "by age",
+            "section": "Figure or table caption",
+            "before": "Children who wheeze, ",
+            "match": "by age",
+            "after": "."
+          },
+          {
+            "term": "first wheeze",
+            "section": "Outcomes",
+            "before": "A list: ",
+            "match": "first wheeze",
+            "after": " second"
+          },
+          {
+            "term": "zebra",
+            "section": "Figure or table",
+            "before": "Footnote mentions ",
+            "match": "zebra",
+            "after": "."
+          },
+          {
+            "term": "cough",
+            "section": "Abstract",
+            "before": "We studied wheezing & ",
+            "match": "cough",
+            "after": "."
+          }
+        ],
+        "notFound": [
+          "missing term"
+        ]
+      },
+      "expectedNote": "\"missing term\" was not found in the text PubMed Central gives out. The match may be in a table or in supplementary material, or PubMed Central may have matched another form of the word."
+    },
+    {
+      "name": "a long paragraph is cut back to whole words either side of the match",
+      "xml": "<article><front><article-meta><title-group><article-title>Long</article-title></title-group></article-meta></front><body><sec><title>Results</title><p>alpha1 alpha2 alpha3 alpha4 alpha5 alpha6 alpha7 alpha8 alpha9 alpha10 alpha11 alpha12 alpha13 alpha14 alpha15 alpha16 alpha17 alpha18 alpha19 alpha20 alpha21 alpha22 alpha23 alpha24 alpha25 alpha26 alpha27 alpha28 alpha29 alpha30 alpha31 alpha32 alpha33 alpha34 alpha35 alpha36 alpha37 alpha38 alpha39 alpha40 the Edinburgh Postnatal Depression Scale omega1 omega2 omega3 omega4 omega5 omega6 omega7 omega8 omega9 omega10 omega11 omega12 omega13 omega14 omega15 omega16 omega17 omega18 omega19 omega20 omega21 omega22 omega23 omega24 omega25 omega26 omega27 omega28 omega29 omega30 omega31 omega32 omega33 omega34 omega35 omega36 omega37 omega38 omega39 omega40</p></sec></body></article>",
+      "terms": [
+        "Edinburgh Postnatal Depression Scale"
+      ],
+      "expected": {
+        "status": "ok",
+        "terms": [
+          "Edinburgh Postnatal Depression Scale"
+        ],
+        "counts": {
+          "Edinburgh Postnatal Depression Scale": 1
+        },
+        "passages": [
+          {
+            "term": "Edinburgh Postnatal Depression Scale",
+            "section": "Results",
+            "before": "…alpha22 alpha23 alpha24 alpha25 alpha26 alpha27 alpha28 alpha29 alpha30 alpha31 alpha32 alpha33 alpha34 alpha35 alpha36 alpha37 alpha38 alpha39 alpha40 the ",
+            "match": "Edinburgh Postnatal Depression Scale",
+            "after": " omega1 omega2 omega3 omega4 omega5 omega6 omega7 omega8 omega9 omega10 omega11 omega12 omega13 omega14 omega15 omega16 omega17 omega18 omega19 omega20 omega21…"
+          }
+        ],
+        "notFound": []
+      },
+      "expectedNote": ""
+    },
+    {
+      "name": "at most one passage a paragraph, and three a keyword",
+      "xml": "<article><body><p>cat cat cat</p><p>Cat</p><p>dog</p><p>a CAT</p><p>cat-like cat</p></body></article>",
+      "terms": [
+        "cat"
+      ],
+      "expected": {
+        "status": "ok",
+        "terms": [
+          "cat"
+        ],
+        "counts": {
+          "cat": 7
+        },
+        "passages": [
+          {
+            "term": "cat",
+            "section": "",
+            "before": "",
+            "match": "cat",
+            "after": " cat cat"
+          },
+          {
+            "term": "cat",
+            "section": "",
+            "before": "",
+            "match": "Cat",
+            "after": ""
+          },
+          {
+            "term": "cat",
+            "section": "",
+            "before": "a ",
+            "match": "CAT",
+            "after": ""
+          }
+        ],
+        "notFound": []
+      },
+      "expectedNote": ""
+    },
+    {
+      "name": "the publisher does not allow the text",
+      "xml": "<?xml version=\"1.0\"?><pmc-articleset><article><front><article-meta><title-group><article-title>Closed</article-title></title-group><abstract><p>About wheeze.</p></abstract></article-meta></front><!--The publisher of this article does not allow downloading of the full text in XML form.--></article></pmc-articleset>",
+      "terms": [
+        "wheeze"
+      ],
+      "expected": {
+        "status": "not-allowed",
+        "terms": [
+          "wheeze"
+        ],
+        "counts": {
+          "wheeze": 0
+        },
+        "passages": [],
+        "notFound": []
+      },
+      "expectedNote": "The publisher does not let PubMed Central give out this article's text, so the passage cannot be shown here. Open the article to read it."
+    },
+    {
+      "name": "no body text",
+      "xml": "<article><front><article-meta><title-group><article-title>Scanned</article-title></title-group><abstract><p>About wheeze.</p></abstract></article-meta></front></article>",
+      "terms": [
+        "wheeze"
+      ],
+      "expected": {
+        "status": "no-text",
+        "terms": [
+          "wheeze"
+        ],
+        "counts": {
+          "wheeze": 0
+        },
+        "passages": [],
+        "notFound": []
+      },
+      "expectedNote": "PubMed Central gives out no body text for this article (it may hold only a scanned copy or a PDF), so the passage cannot be shown here. Open the article to read it."
+    },
+    {
+      "name": "no keyword searched in full text",
+      "xml": "<?xml version=\"1.0\"?><pmc-articleset><article><front><article-meta><title-group><article-title>Wheeze in <italic>young</italic> children</article-title></title-group>\n<abstract><sec><title>Background</title><p>We studied wheezing &amp; cough.</p></sec></abstract>\n<kwd-group><title>Keywords</title><kwd>Asthma</kwd><kwd>Wheeze</kwd></kwd-group></article-meta></front>\n<body><p>Opening paragraph with no section mentions WHEEZE once.</p>\n<sec><title>Methods</title><p>Parents completed the Edinburgh Postnatal&#x2010;Depression Scale (EPDS) at 6&nbsp;weeks.</p>\n<sec><title>Outcomes</title><p>Wheeze was recorded<xref ref-type=\"bibr\" rid=\"B1\">1</xref>; wheezes and wheezy episodes too.</p><p>H<sub>2</sub>O intake and wheeze.</p>\n<fig id=\"f1\"><label>Figure 1</label><caption><title>Wheeze by age</title><p>Children who wheeze, by age.</p></caption></fig>\n<p>A list:<list><list-item><p>first wheeze</p></list-item><list-item><p>second</p></list-item></list></p></sec></sec>\n<sec><title></title><p>Untitled section paragraph about edinburgh postnatal depression scale.</p></sec>\n</body><back><ref-list><ref><mixed-citation>Wheeze cohort study.</mixed-citation></ref></ref-list></back>\n<floats-group><table-wrap><caption><p>Table of wheeze rates.</p></caption><table-wrap-foot><p>Footnote mentions zebra.</p></table-wrap-foot></table-wrap></floats-group></article></pmc-articleset>",
+      "terms": [],
+      "expected": {
+        "status": "ok",
+        "terms": [],
+        "counts": {},
+        "passages": [],
+        "notFound": []
+      },
+      "expectedNote": "The search has no keyword searched in full text, so there is no passage to show."
+    },
+    {
+      "name": "two keywords not found",
+      "xml": "<article><body><p>cat cat cat</p><p>Cat</p><p>dog</p><p>a CAT</p><p>cat-like cat</p></body></article>",
+      "terms": [
+        "dog",
+        "zebra",
+        "lion"
+      ],
+      "expected": {
+        "status": "ok",
+        "terms": [
+          "dog",
+          "zebra",
+          "lion"
+        ],
+        "counts": {
+          "dog": 1,
+          "zebra": 0,
+          "lion": 0
+        },
+        "passages": [
+          {
+            "term": "dog",
+            "section": "",
+            "before": "",
+            "match": "dog",
+            "after": ""
+          }
+        ],
+        "notFound": [
+          "zebra",
+          "lion"
+        ]
+      },
+      "expectedNote": "\"zebra\" and \"lion\" were not found in the text PubMed Central gives out. The match may be in a table or in supplementary material, or PubMed Central may have matched another form of the word."
+    }
+  ]
+}

@@ -794,6 +794,74 @@
       },
       "expectedSummary": "Snowballing from 3 seeds found no other PubMed records.",
       "expectedMethods": "Citation searching was carried out on 13 December 2026 using citation data from OpenAlex (https://openalex.org), starting from 3 PubMed records. Backward: the works in each seed's reference list, as OpenAlex records it (0 records). Forward: the works OpenAlex lists as citing each seed (0 records). Only works with a PubMed record were taken. Retracted and withdrawn records were not left out. After repeats and the seeds themselves were removed, 0 records remained."
+    },
+    {
+      "name": "seeds ticked in PubMed Central",
+      "facts": {
+        "date": "2026-12-19",
+        "citationsPerSeed": 1000,
+        "citingOrder": "most_cited",
+        "minSeeds": 1,
+        "cut": 0,
+        "noReferenceList": [],
+        "backwardNotInPubmed": 7,
+        "direction": "both",
+        "seeds": 4,
+        "seedsNotFound": 0,
+        "pmcSeeds": 4,
+        "backward": 120,
+        "forward": 45,
+        "candidates": 160,
+        "kept": 160
+      },
+      "expectedSummary": "Snowballing from 4 seeds found 160 records in PubMed.",
+      "expectedMethods": "Citation searching was carried out on 19 December 2026 using citation data from OpenAlex (https://openalex.org), starting from 4 PubMed Central records. Backward: the works in each seed's reference list, as OpenAlex records it (120 records; 7 further cited works have no PubMed record). Forward: the works OpenAlex lists as citing each seed (45 records). Only works with a PubMed record were taken. Retracted and withdrawn records were not left out. After repeats and the seeds themselves were removed, 160 records remained."
+    },
+    {
+      "name": "seeds from PubMed and PubMed Central, one not found",
+      "facts": {
+        "date": "2026-12-19",
+        "citationsPerSeed": 1000,
+        "citingOrder": "most_cited",
+        "minSeeds": 1,
+        "cut": 0,
+        "noReferenceList": [
+          2
+        ],
+        "backwardNotInPubmed": 0,
+        "direction": "backward",
+        "seeds": 5,
+        "seedsNotFound": 1,
+        "pmcSeeds": 1,
+        "backward": 1,
+        "forward": 0,
+        "candidates": 1,
+        "kept": 1
+      },
+      "expectedSummary": "Snowballing from 4 seeds (1 more could not be found in OpenAlex) found 1 record in PubMed.",
+      "expectedMethods": "Citation searching was carried out on 19 December 2026 using citation data from OpenAlex (https://openalex.org), starting from 4 records (3 from PubMed and 1 from PubMed Central). OpenAlex had no record for 1 further seed. Backward: the works in each seed's reference list, as OpenAlex records it (1 record; OpenAlex holds no reference list for seed 2). Only works with a PubMed record were taken. Retracted and withdrawn records were not left out. After repeats and the seeds themselves were removed, 1 record remained."
+    },
+    {
+      "name": "one PubMed Central seed, forward only",
+      "facts": {
+        "date": "2026-12-19",
+        "citationsPerSeed": 1000,
+        "citingOrder": "most_cited",
+        "minSeeds": 1,
+        "cut": 0,
+        "noReferenceList": [],
+        "backwardNotInPubmed": 0,
+        "direction": "forward",
+        "seeds": 1,
+        "seedsNotFound": 0,
+        "pmcSeeds": 1,
+        "backward": 0,
+        "forward": 1234,
+        "candidates": 1234,
+        "kept": 1234
+      },
+      "expectedSummary": "Snowballing from 1 seed found 1,234 records in PubMed.",
+      "expectedMethods": "Citation searching was carried out on 19 December 2026 using citation data from OpenAlex (https://openalex.org), starting from 1 PubMed Central record. Forward: the works OpenAlex lists as citing each seed (1,234 records). Only works with a PubMed record were taken. Retracted and withdrawn records were not left out. After repeats and the seeds themselves were removed, 1,234 records remained."
     }
   ],
   "later": [

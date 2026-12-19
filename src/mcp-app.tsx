@@ -19,6 +19,7 @@ import { buildExportFile, type ExportFile, type ExportFormat } from "../server/e
 import { flagCoverageNote, isPulled, pulledSummary, recordFlags } from "../server/flags.js";
 import type { SnowballReport, SnowballResult } from "../server/snowball-run.js";
 import { seedNumbers } from "../server/snowball.js";
+import { fullTextTermsIn, type PassageFacts } from "../server/passages.js";
 import { copyText } from "./copy.js";
 import { foldKey, recallFold, rememberFold, startsOpen } from "./fold-state.js";
 import { NO_RESULTS, summarize, type PanelSummary } from "./fold-summary.js";
@@ -120,7 +121,9 @@ MeSH / Thesaurus: a vocabulary explorer — search by heading OR synonym ("heart
 
 Select records by clicking a card, then Harvest from N selected — or click individual chips to harvest one term at a time. Click an author's name to pull up everything they've published.
 
-Snowball (PubMed only): tick the records you trust and press Snowball from N. ReviewSeed lists the PubMed records they cite and the ones that cite them, the best-connected first, each saying which seeds it is linked to. Citation links come from OpenAlex; works with no PubMed record are left out. The box above the list has a paragraph for your methods section.` },
+Snowball (PubMed and PubMed Central): tick the records you trust and press Snowball from N. ReviewSeed lists the PubMed records they cite and the ones that cite them, the best-connected first, each saying which seeds it is linked to. Citation links come from OpenAlex; works with no PubMed record are left out. From a PubMed Central list the candidates are PubMed records too, and Back to the seeds returns to that list. The box above the list has a paragraph for your methods section.
+
+Where it matched (PubMed Central): when a search has keywords in full text, each record has a Where it matched button. It reads that one article from PubMed Central and shows up to three passages for each full-text keyword, with the part of the article each is in. PubMed Central gives out the text only when the publisher allows it; otherwise the box says so, with a link to the article.` },
   { heading: "03 — Explore the vocabulary directly", body:
     `In the MeSH/Thesaurus tab, expand any result for its scope note (MeSH), entry terms / Use-For synonyms (addable as keywords), and broader/narrower headings you can click to walk the hierarchy — without leaving the tab. The MeSH pool is shared between PubMed and Trials.` },
   { heading: "04 — Build your search string", body:
@@ -199,6 +202,38 @@ function UnmatchedNotice({ c, report }: { c: Theme; report: UnmatchedReport }) {
   );
 }
 
+// Where the full-text keywords matched in one PubMed Central article, under
+// its card: for each keyword how often, and the first few passages
+type PassageView = (PassageFacts & { pmcid: string; url: string; note: string }) | { error: string };
+function PassagesBox({ c, view }: { c: Theme; view: PassageView | "loading" }) {
+  const small = { fontSize: 11.5, color: c.ink3, lineHeight: 1.5 } as const;
+  const box = { marginTop: 8, padding: "8px 10px", background: c.chipBg, border: `1px solid ${c.line}`, borderRadius: 3, fontSize: 12, color: c.ink2, cursor: "default" } as const;
+  if (view === "loading") return <div role="status" style={{ ...box, ...small }}>Reading the article in PubMed Central…</div>;
+  if ("error" in view) return <div role="status" style={{ ...box, color: c.error }}>{view.error}</div>;
+  return (
+    <div role="status" className="rs-passages" style={box} onClick={e => e.stopPropagation()}>
+      {view.status === "ok" && view.terms.map(term => {
+        const these = view.passages.filter(p => p.term === term);
+        const n = view.counts[term] ?? 0;
+        if (n === 0) return null;
+        return (
+          <div key={term} style={{ marginBottom: 6 }}>
+            <div style={{ fontWeight: 600, color: c.ink }}>"{term}" <span style={{ fontWeight: 400, color: c.ink3 }}>· {n.toLocaleString("en-US")} time{n === 1 ? "" : "s"}{n > these.length ? `; the first ${these.length} shown` : ""}</span></div>
+            {these.map((p, i) => (
+              <div key={i} style={{ marginTop: 4, lineHeight: 1.5 }}>
+                {p.section && <span style={{ fontSize: 10.5, fontWeight: 600, letterSpacing: 0.4, textTransform: "uppercase", color: c.ink3, marginRight: 6 }}>{p.section}</span>}
+                <span>{p.before}</span><strong style={{ color: c.ink, background: c.accentSoft }}>{p.match}</strong><span>{p.after}</span>
+              </div>
+            ))}
+          </div>
+        );
+      })}
+      {view.note && <div style={{ ...small, marginTop: 4 }}>{view.note}</div>}
+      <div style={{ ...small, marginTop: 4 }}><a href={view.url} target="_blank" rel="noreferrer" style={{ color: c.accent }}>Open {view.pmcid} in PubMed Central</a></div>
+    </div>
+  );
+}
+
 // What a snowballing found, above the list of candidates: the seeds by
 // number (the numbers the records below refer to), what was left out, and a
 // paragraph for a review's methods section.
@@ -218,7 +253,7 @@ function SnowballNotice({ c, report, onBack }: { c: Theme; report: SnowballRepor
           <li key={s.pmid} style={{ marginTop: 2, lineHeight: 1.45 }}>
             {s.found
               ? <><span style={{ color: c.ink }}>{s.title || "Untitled"}</span><span style={{ color: c.ink3 }}>{s.year ? ` (${s.year})` : ""} · {s.pmid}</span></>
-              : <span style={{ color: c.error }}>PMID {s.pmid}: OpenAlex has no record, so it was not snowballed.</span>}
+              : <span style={{ color: c.error }}>{/^PMC/.test(s.pmid) ? s.pmid : `PMID ${s.pmid}`}: OpenAlex has no record, so it was not snowballed.</span>}
           </li>
         ))}
       </ol>
@@ -449,6 +484,8 @@ interface FullTextReport {
   error?: string;
 }
 type FullTextArgs = Record<string, unknown>;
+type ListBack = { articles: Article[]; total: number; selected: Set<string>; page: number };
+type FullTextState = { report: FullTextReport; args: FullTextArgs; back: ListBack | null } | null;
 // An export of every added record is fetched 200 at a time, and stops at 2,000:
 // past that a reviewer should narrow the search, not screen a pile.
 const FULL_TEXT_EXPORT_PAGE = 200;
@@ -1023,10 +1060,16 @@ function ReviewSeed() {
   const [selected, setSelected] = useState(new Set<string>());
   // Set while the list shows a snowballing's candidates and not a search or
   // lookup. `back` is the list it was run from, so the seeds are one click away.
-  const [snowball, setSnowball] = useState<{ report: SnowballReport; back: { articles: Article[]; total: number; selected: Set<string>; page: number } | null } | null>(null);
+  // A snowballing from a PubMed Central list shows PubMed records, so `back`
+  // also keeps the source it was run from
+  const [snowball, setSnowball] = useState<{ report: SnowballReport; back: { articles: Article[]; total: number; selected: Set<string>; page: number; source?: Source; fullText?: FullTextState } | null } | null>(null);
+  // The search the list came from, so a PubMed Central record can show where
+  // that search's full-text keywords matched; and what each record showed
+  const [listQuery, setListQuery] = useState("");
+  const [passages, setPassages] = useState<Record<string, PassageView | "loading">>({});
   // Set while the list shows what full text adds. `args` repeat the call for
   // later pages and the export; `back` is the list it replaced.
-  const [fullText, setFullText] = useState<{ report: FullTextReport; args: FullTextArgs; back: { articles: Article[]; total: number; selected: Set<string>; page: number } | null } | null>(null);
+  const [fullText, setFullText] = useState<FullTextState>(null);
   // A comparison that lists nothing replaces no list: its one line is shown instead
   const [fullTextNote, setFullTextNote] = useState("");
   const [pool, setPool] = useState<Pool>({ keywords: [], mesh: [], eric: [], queries: [], ericQueries: [], ctQueries: [], pmcQueries: [] });
@@ -1097,6 +1140,7 @@ function ReviewSeed() {
       if (toolName === "reviewseed_search") {
         setSource(src); setMode("search"); setQuery(toolArgs.query ?? ""); setPage(toolArgs.page ?? 1);
         applyResult(parsed);
+        setListQuery(toolArgs.query ?? "");
       } else if (toolName === "reviewseed_lookup") {
         setSource(src); setMode("paste"); setPasteText(toolArgs.text ?? "");
         applyResult(parsed);
@@ -1106,8 +1150,9 @@ function ReviewSeed() {
         setSource(src); setMode("search");
         if (parsed.query) setQuery(parsed.query);
         if (parsed.articles) applyResult(parsed);
+        setListQuery(parsed.query ?? "");
       } else if (toolName === "reviewseed_snowball") {
-        // Snowballing is PubMed only, and the call carries no source
+        // Snowballing returns PubMed records whatever the seeds, and the call carries no source
         setSource("pubmed"); setMode("search");
         applyResult(parsed);
         if (parsed.snowball) setSnowball({ report: parsed.snowball, back: null });
@@ -1135,8 +1180,10 @@ function ReviewSeed() {
   }, []);
   useEffect(() => {
     if (skipNextResetRef.current) { skipNextResetRef.current = false; return; }
-    setQuery(""); setPasteText(""); setArticles([]); setSelected(new Set()); setError(""); setPage(1); setUnmatched(null); setSnowball(null); setFullText(null); setFullTextNote("");
+    setQuery(""); setPasteText(""); setArticles([]); setSelected(new Set()); setError(""); setPage(1); setUnmatched(null); setSnowball(null); setFullText(null); setFullTextNote(""); setListQuery("");
   }, [source, mode]);
+  // Passages belong to the records they were read for
+  useEffect(() => { setPassages({}); }, [articles]);
 
   const setField = (term: string, field: string) => setKwFields(p => ({ ...p, [term]: field }));
   const poolKey = (t: "keyword" | "vocab" | "query"): keyof Pool =>
@@ -1209,7 +1256,7 @@ function ReviewSeed() {
   // can run a search without racing React's batched state updates.
   const runSearchWith = async (src: Source, q: string, targetPage = 1) => {
     setLoading(true); setError(""); setSelected(new Set());
-    try { applyResult(await callTool("reviewseed_search", { source: src, query: q, page: targetPage, pageSize: 10 }), targetPage === 1 ? { source: src, query: q } : undefined); setPage(targetPage); }
+    try { applyResult(await callTool("reviewseed_search", { source: src, query: q, page: targetPage, pageSize: 10 }), targetPage === 1 ? { source: src, query: q } : undefined); setPage(targetPage); setListQuery(q); }
     catch { setError("Search failed. Check your connection and try again."); }
     setLoading(false);
   };
@@ -1221,6 +1268,7 @@ function ReviewSeed() {
     try {
       const r = await callTool<LookupResult>("reviewseed_lookup", { source, text: pasteText });
       applyResult(r);
+      setListQuery("");
       setUnmatched(r.unmatched?.length ? { unmatched: r.unmatched, unmatchedMore: r.unmatchedMore } : null);
       if (r.articles?.length) setSelected(tickFound(r.articles));
     } catch { setError("Lookup failed. Check your connection and try again."); }
@@ -1229,7 +1277,7 @@ function ReviewSeed() {
 
   const doAuthorSearch = async (name: string) => {
     setLoading(true); setError(""); setMode("search"); setQuery(`author: ${name}`); setSelected(new Set());
-    try { applyResult(await callTool("reviewseed_author_search", { source, name, page: 1 })); }
+    try { applyResult(await callTool("reviewseed_author_search", { source, name, page: 1 })); setListQuery(""); }
     catch { setError("Author search failed."); }
     setLoading(false);
   };
@@ -1237,19 +1285,23 @@ function ReviewSeed() {
   // Snowballing from the ticked records. A failure, or a run that finds
   // nothing, leaves the list as it was: the seeds took effort to choose.
   const SNOWBALL_SEEDS = 50;
+  // A PubMed Central record is a seed by its PMCID; the candidates are PubMed
+  // records whichever list the seeds came from, so the list then shows PubMed
   const doSnowball = async () => {
     const seeds = articles.filter(a => selected.has(a.pmid)).map(a => a.pmid).slice(0, SNOWBALL_SEEDS);
-    if (!seeds.length || source !== "pubmed") return;
+    if (!seeds.length || (source !== "pubmed" && source !== "pmc")) return;
     setLoading(true); setError("");
     try {
       const r = await callTool<SnowballResult>("reviewseed_snowball", { pmids: seeds, limit: 25 });
       if ("error" in r) setError(r.error);
       else if (!r.articles.length) setError(r.snowball.summary);
       else {
-        const back = snowball?.back ?? { articles, total, selected, page };
+        // A What full text adds list is kept too, so Back returns to it whole
+        const back = snowball?.back ?? { articles, total, selected, page, source, fullText };
         applyResult(r);
         setSnowball({ report: r.snowball, back });
         setSelected(new Set());
+        if (source !== "pubmed") { skipNextResetRef.current = true; setSource("pubmed"); }
       }
     } catch { setError("Snowballing failed. Check your connection and try again."); }
     setLoading(false);
@@ -1257,7 +1309,21 @@ function ReviewSeed() {
   const backToSeeds = () => {
     const back = snowball?.back;
     if (!back) return;
+    if (back.source && back.source !== source) { skipNextResetRef.current = true; setSource(back.source); }
     setArticles(back.articles); setTotal(back.total); setSelected(back.selected); setPage(back.page); setError(""); setSnowball(null);
+    if (back.fullText) setFullText(back.fullText);
+  };
+
+  // Where it matched: one article read on request, never a whole list
+  const passageQuery = fullText ? fullText.report.pmcQuery : listQuery;
+  const passageTerms = source === "pmc" && !snowball ? fullTextTermsIn(passageQuery) : [];
+  const togglePassages = async (pmcid: string) => {
+    if (passages[pmcid]) { setPassages(p => { const n = { ...p }; delete n[pmcid]; return n; }); return; }
+    setPassages(p => ({ ...p, [pmcid]: "loading" }));
+    let view: PassageView;
+    try { view = await callTool<PassageView>("reviewseed_pmc_passages", { pmcid, terms: passageTerms }); }
+    catch { view = { error: "The article could not be read. Check your connection and try again." }; }
+    setPassages(p => (p[pmcid] ? { ...p, [pmcid]: view } : p));
   };
 
   // What full text adds, from a builder's search. A comparison that lists
@@ -1485,7 +1551,7 @@ function ReviewSeed() {
                   style={{ fontSize: 12, padding: "6px 14px", background: selected.size ? c.ink : c.line, color: c.surface, border: "none", borderRadius: 4, cursor: selected.size ? "pointer" : "not-allowed", fontWeight: 500, fontFamily: SANS, letterSpacing: 0.2 }}>
                   Harvest from {selected.size}
                 </button>
-                {source === "pubmed" && (
+                {(source === "pubmed" || source === "pmc") && (
                   <button onClick={doSnowball} disabled={!selected.size || loading}
                     title={selected.size > SNOWBALL_SEEDS ? `Finds the PubMed records these cite and the ones that cite them. Only the first ${SNOWBALL_SEEDS} ticked records are used.` : "Finds the PubMed records these cite and the ones that cite them"}
                     style={{ ...tbBtn(c), cursor: selected.size && !loading ? "pointer" : "not-allowed", opacity: selected.size && !loading ? 1 : 0.5 }}>
@@ -1530,7 +1596,15 @@ function ReviewSeed() {
                       </span>
                     ))}
                     {" "}· {a.journal}{a.year ? ` (${a.year})` : ""} · {a.pmid}{a.pubmedId ? ` · PMID ${a.pubmedId}` : ""}{a.ctStatus ? ` · ${a.ctStatus}` : ""}
+                    {passageTerms.length > 0 && (
+                      <>{" "}· <button type="button" onClick={e => { e.stopPropagation(); void togglePassages(a.pmid); }} aria-expanded={!!passages[a.pmid]}
+                        title="Reads this article in PubMed Central and shows where the search's full-text keywords matched"
+                        style={{ background: "none", border: "none", padding: 0, color: c.accent, textDecoration: "underline", cursor: "pointer", fontSize: 11.5, fontFamily: SANS }}>
+                        {passages[a.pmid] ? "Hide where it matched" : "Where it matched"}
+                      </button></>
+                    )}
                   </div>
+                  {passages[a.pmid] && <PassagesBox c={c} view={passages[a.pmid]} />}
                   {snowball?.report.links[a.pmid] && (
                     <div style={{ fontSize: 11.5, color: c.accent, marginBottom: 6, fontFamily: SANS, fontWeight: 500 }}>
                       {snowball.report.links[a.pmid].text.replace(/^./, ch => ch.toUpperCase())}

@@ -40,6 +40,7 @@ test("exposes exactly the expected tool set", async () => {
     "reviewseed_lint_query",
     "reviewseed_lookup",
     "reviewseed_open",
+    "reviewseed_pmc_passages",
     "reviewseed_protocol",
     "reviewseed_receipt",
     "reviewseed_search",
@@ -62,7 +63,7 @@ test("the server introduces itself: every tool is named in its instructions", as
   assert.match(instructions, /four sources/);
   assert.match(instructions, /pmc \(PubMed Central, the only one that searches full text/);
   assert.match(instructions, /trials \(ClinicalTrials\.gov\) and eric/);
-  assert.match(instructions, new RegExp(`up to ${SNOWBALL_MAX_SEEDS} PubMed records`));
+  assert.match(instructions, new RegExp(`up to ${SNOWBALL_MAX_SEEDS} PubMed or PubMed Central records`));
   // Short, because every conversation carries it and a host may cut what runs long
   assert.ok(instructions.length < 2000, `${instructions.length} characters`);
 });
@@ -85,7 +86,7 @@ test("every tool is annotated read-only, and says whether it reaches an outside 
     "reviewseed_search", "reviewseed_lookup", "reviewseed_advanced_search", "reviewseed_vocab_search",
     "reviewseed_vocab_details", "reviewseed_author_search", "reviewseed_compare_queries",
     "reviewseed_terminology_drift", "reviewseed_evidence_map", "reviewseed_validate_recall",
-    "reviewseed_snowball", "reviewseed_full_text_adds",
+    "reviewseed_snowball", "reviewseed_full_text_adds", "reviewseed_pmc_passages",
   ]);
   for (const t of tools) {
     assert.equal(t.annotations?.readOnlyHint, true, `${t.name} should be read-only`);
@@ -1312,6 +1313,23 @@ test("snowball: backward only reads no citing lists; minSeeds and limit narrow w
   assert.equal(two.snowball.shown, 1);
 });
 
+test("snowball takes a PubMed Central record by PMCID, and never lists it as a candidate under its PMID", async () => {
+  const pmcSeed = oaWork("W1", "101", 40, { title: "First seed", publication_year: 2015, referenced_works: ["https://openalex.org/W201"] });
+  (pmcSeed.ids as Record<string, string>).pmcid = "https://www.ncbi.nlm.nih.gov/pmc/articles/501";
+  mock = installMockFetch([
+    { match: "filter=pmcid:", body: oaList([pmcSeed]) },
+    ...SNOWBALL_ROUTES(),
+  ]);
+  const r = payload(await call("reviewseed_snowball", { pmids: ["PMC501", "102"] }));
+  assert.equal(decodeURIComponent(mock.callsMatching("filter=pmcid:")[0].url).match(/filter=pmcid:([^&]+)/)?.[1], "PMC501");
+  assert.equal(decodeURIComponent(mock.callsMatching("filter=pmid:")[0].url).match(/filter=pmid:([^&]+)/)?.[1], "102", "only the PMID seed is asked for by PMID");
+  assert.deepEqual(r.snowball.seeds.map((s: any) => [s.pmid, s.found]), [["PMC501", true], ["102", true]]);
+  // Seed 2 cites seed 1, which OpenAlex returns under PMID 101
+  assert.ok(!r.articles.some((a: any) => a.pmid === "101"), "the PubMed Central seed is not a candidate under its PMID");
+  assert.deepEqual(r.articles.map((a: any) => a.pmid), ["201", "301", "302"]);
+  assert.match(r.snowball.methods, /starting from 2 records \(1 from PubMed and 1 from PubMed Central\)\./);
+});
+
 test("snowball names a seed OpenAlex does not hold and carries on with the rest", async () => {
   mock = installMockFetch(SNOWBALL_ROUTES());
   const r = payload(await call("reviewseed_snowball", { pmids: ["101", "99999999", "102"] }));
@@ -1325,7 +1343,7 @@ test("snowball names a seed OpenAlex does not hold and carries on with the rest"
 test("snowball reports a clean error when no seed is found, and when OpenAlex's allowance is used up", async () => {
   mock = installMockFetch([{ match: "filter=pmid:", body: oaList([]) }]);
   const none = payload(await call("reviewseed_snowball", { pmids: ["99999999"] }));
-  assert.match(none.error, /OpenAlex has no record for this PMID/);
+  assert.match(none.error, /OpenAlex has no record for this seed/);
   mock.restore();
 
   mock = installMockFetch([{ match: "api.openalex.org", status: 429, body: "{}" }]);
@@ -1629,4 +1647,35 @@ test("full_text_adds says when the search is too broad to match, and lists only 
   const r = payload(await call("reviewseed_full_text_adds", { pool: ftPool(["tiny"]) }));
   assert.equal(r.summary, "PubMed Central finds no records for this search, so there is nothing to add.");
   assert.deepEqual(r.articles, []);
+});
+
+// ── Where it matched in one PubMed Central article ──────────────────────────
+
+const PASSAGE_XML = `<pmc-articleset><article><front><article-meta><title-group><article-title>Fathers and the EPDS</article-title></title-group>
+<kwd-group><kwd>Paternal depression</kwd></kwd-group></article-meta></front>
+<body><sec><title>Methods</title><p>Fathers completed the Edinburgh Postnatal Depression Scale at 8 weeks.</p></sec></body>
+<back><ref-list><ref><mixed-citation>Cox JL. Detection of postnatal depression: the Edinburgh Postnatal Depression Scale.</mixed-citation></ref></ref-list></back></article></pmc-articleset>`;
+
+test("pmc_passages reads one article and shows where the query's full-text keywords matched", async () => {
+  mock = installMockFetch([{ match: "efetch.fcgi", body: PASSAGE_XML }]);
+  const r = payload(await call("reviewseed_pmc_passages", { pmcid: "PMC123", query: '"Edinburgh Postnatal Depression Scale"[body] AND "paternal"[body] AND "fathers"[tiab] AND "Depression, Postpartum"[mh]' }));
+  const url = mock.callsMatching("efetch.fcgi")[0].url;
+  assert.match(url, /db=pmc&id=123(&|$)/, "the article is fetched by its number");
+  assert.deepEqual(r.terms, ["Edinburgh Postnatal Depression Scale", "paternal"]);
+  assert.equal(r.status, "ok");
+  assert.deepEqual(r.counts, { "Edinburgh Postnatal Depression Scale": 1, paternal: 1 }, "the reference list is not read");
+  assert.deepEqual(r.passages.map((p: any) => [p.section, p.match]), [["Methods", "Edinburgh Postnatal Depression Scale"], ["Keywords", "Paternal"]]);
+  assert.equal(r.note, "");
+  assert.equal(r.url, "https://pmc.ncbi.nlm.nih.gov/articles/PMC123/");
+});
+
+test("pmc_passages says when the publisher withholds the text, and fetches nothing when there is no full-text keyword", async () => {
+  mock = installMockFetch([{ match: "efetch.fcgi", body: "<pmc-articleset><article><front/><!--The publisher of this article does not allow downloading of the full text in XML form.--></article></pmc-articleset>" }]);
+  const closed = payload(await call("reviewseed_pmc_passages", { pmcid: "123", terms: ["wheeze"] }));
+  assert.equal(closed.status, "not-allowed");
+  assert.match(closed.note, /^The publisher does not let PubMed Central give out this article's text/);
+
+  const none = payload(await call("reviewseed_pmc_passages", { pmcid: "PMC123", query: '"wheeze"[tiab]' }));
+  assert.equal(none.note, "The search has no keyword searched in full text, so there is no passage to show.");
+  assert.equal(mock.callsMatching("efetch.fcgi").length, 1, "no fetch for a search with no full-text keyword");
 });

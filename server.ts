@@ -33,8 +33,9 @@ import {
   PUBMED_FIELDS, pubmedAssembleTerm, pubmedAuthorSearch, pubmedLookup, pubmedSearch,
 } from "./server/pubmed.js";
 import {
-  PMC_COVERAGE_NOTE, PMC_FIELDS, pmcAssembleTerm, pmcAuthorSearch, pmcLookup, pmcSearch, pmcSearchUrl,
+  PMC_COVERAGE_NOTE, PMC_FIELDS, pmcArticleUrl, pmcArticleXml, pmcAssembleTerm, pmcAuthorSearch, pmcLookup, pmcSearch, pmcSearchUrl, toPmcid,
 } from "./server/pmc.js";
+import { fullTextTermsIn, jatsPassages, passagesNote, PASSAGES_PER_TERM } from "./server/passages.js";
 import { buildBooleanQuery, buildFrameworkQuery, FRAMEWORKS, isFullyWrapped, matrixCellQuery, restrictToIds, sourceQueries } from "./server/query.js";
 import { fullTextCautions, fullTextFields, fullTextMethods, fullTextSummary, type FullTextFacts } from "./server/full-text.js";
 import { compareFullText, fullTextPage, HistoryExpired, type FullTextComparison } from "./server/full-text-run.js";
@@ -261,9 +262,9 @@ export function createServer(): McpServer {
     server,
     "reviewseed_snowball",
     {
-      title: "Snowball from PubMed records",
+      title: "Snowball from PubMed or PubMed Central records",
       description:
-        "Citation searching (snowballing) from PubMed records you already trust: finds the PubMed records they cite (backward) and the " +
+        "Citation searching (snowballing) from PubMed or PubMed Central records you already trust: finds the PubMed records they cite (backward) and the " +
         "PubMed records that cite them (forward), and returns the best-connected first, ranked by how many of the seeds each is linked to. " +
         "The results are ordinary ReviewSeed records with MeSH headings and keywords, so they can be harvested like any other; retracted " +
         "ones are flagged. `snowball.links` says, for each record by PMID, how it is linked (\"cited by seeds 1 and 4; cites seed 2\"); seed " +
@@ -274,9 +275,10 @@ export function createServer(): McpServer {
         "in the seeds' reference lists that have no PubMed record and so were never candidates; `snowball.notReturnedByPubmed` counts ranked " +
         "candidates PubMed returned no record for. Citation links come from OpenAlex, which is a day or so behind PubMed; only works with a " +
         "PubMed record are taken, so books, theses, preprints and journals PubMed does not index are left out. " +
-        "PubMed only: ERIC and ClinicalTrials.gov records cannot be snowballed. For a PubMed Central record, pass its `pubmedId`. Renders as an interactive result picker when the UI is available.",
+        "ERIC and ClinicalTrials.gov records cannot be snowballed. Pass a PubMed Central record by its PMCID (it need not have a PMID); the methods " +
+        "paragraph then names the seeds as PubMed Central records. The results are PubMed records either way. Renders as an interactive result picker when the UI is available.",
       inputSchema: z.object({
-        pmids: z.array(z.string()).min(1).max(SNOWBALL_MAX_SEEDS).describe(`The seed records, as PMIDs (up to ${SNOWBALL_MAX_SEEDS})`),
+        pmids: z.array(z.string()).min(1).max(SNOWBALL_MAX_SEEDS).describe(`The seed records, as PMIDs, or PMCIDs (PMC and digits) for PubMed Central records (up to ${SNOWBALL_MAX_SEEDS})`),
         direction: z.enum(["both", "backward", "forward"]).default("both").describe("backward: what the seeds cite. forward: what cites the seeds."),
         citationsPerSeed: z.number().int().min(1).max(SNOWBALL_MAX_CITATIONS).default(SNOWBALL_DEFAULT_CITATIONS).describe(`The most citing records to read for one seed (default ${SNOWBALL_DEFAULT_CITATIONS}, the most allowed). A heavily cited seed has thousands; the rest are left out and the result says so. Each 200 read is one OpenAlex request.`),
         citingOrder: z.enum(["most_cited", "newest"]).default("most_cited").describe("Which citing records to take when a seed has more than citationsPerSeed"),
@@ -1171,6 +1173,41 @@ export function createServer(): McpServer {
           ...(cmp.listed === "not-in-pubmed" ? { listNote: "Too broad to match record by record: the records listed are only those PubMed Central holds and PubMed does not." } : {}),
           searchesRun: cmp.searchesRun,
         }), detail), pmcQuery));
+      } catch (e) { return errorResult(e); }
+    },
+  );
+
+  // ── Where a full-text keyword matched in one PubMed Central article ────────
+  server.registerTool(
+    "reviewseed_pmc_passages",
+    {
+      title: "Where it matched in a PubMed Central article",
+      description:
+        "Show where the full-text keywords of a PubMed Central search matched in one article: for each keyword, how often it " +
+        `occurs and the first ${PASSAGES_PER_TERM} passages around it (one a paragraph), each with the part of the article it is in ` +
+        "(Title, Abstract, Keywords, a section title, or a figure or table caption). Give the keywords as `terms`, or a PubMed " +
+        "Central `query` and its full-text keywords (those tagged [body] or [tw]) are used. Reads that one article's text " +
+        "through NCBI's E-utilities, and only when its publisher lets PubMed Central give the text out; otherwise `status` is " +
+        "\"not-allowed\" and `note` says so. PubMed Central's full-text search also reads the title, abstract and keywords but " +
+        "not the reference list, and so does this. A keyword in `notFound` was not in the text read: the match may be in a " +
+        "table or in supplementary material, or PubMed Central matched another form of the word. Pass `note` on to the user.",
+      inputSchema: z.object({
+        pmcid: z.string().regex(/^\s*(PMC)?\s*\d{1,9}\s*$/i, "a PMCID, such as PMC9302215").describe("The article, as a PMCID"),
+        terms: z.array(z.string().min(1)).max(10).optional().describe("The keywords to find, as searched (a trailing * matches any ending)"),
+        query: z.string().optional().describe("A PubMed Central search string; its full-text keywords are used when `terms` is not given"),
+      }),
+      annotations: READS_REMOTE,
+    },
+    async ({ pmcid, terms, query }) => {
+      try {
+        const id = toPmcid(pmcid.replace(/\s+/g, ""));
+        const wanted = terms?.length ? terms.map(t => t.trim()).filter(Boolean) : fullTextTermsIn(query ?? "");
+        if (!wanted.length) {
+          // Nothing to look for, so the article is not fetched
+          return textResult({ pmcid: id, url: pmcArticleUrl(id), terms: [], status: "ok", counts: {}, passages: [], notFound: [], note: passagesNote({ status: "ok", terms: [], notFound: [] }) });
+        }
+        const f = jatsPassages(await pmcArticleXml(id), wanted);
+        return textResult({ pmcid: id, url: pmcArticleUrl(id), ...f, note: passagesNote(f) });
       } catch (e) { return errorResult(e); }
     },
   );

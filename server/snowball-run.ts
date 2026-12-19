@@ -1,7 +1,7 @@
 // Runs one snowballing: reads the seeds' citation links from OpenAlex, ranks
 // the candidates, and fetches the best of them from PubMed so they come back
 // as ordinary ReviewSeed records with their MeSH headings.
-import { openalexSnowballLinks, type SnowballSeed } from "./openalex.js";
+import { isPmcid, openalexSnowballLinks, type SnowballSeed } from "./openalex.js";
 import { pubmedFetchByIds } from "./pubmed.js";
 import {
   bySeeds, laterVersion, linksInWords, OPENALEX_REFERENCE, rankCandidates, snowballMethods, snowballSummary,
@@ -31,7 +31,7 @@ export interface SnowballReport {
   citingOrder: CitingOrder;
   minSeeds: number;
   seeds: SnowballSeed[];
-  /** PMIDs given that OpenAlex has no record for */
+  /** Seeds given (PMIDs, or PMCIDs for PubMed Central records) that OpenAlex has no record for */
   seedsNotFound: string[];
   /** Candidates after repeats and the seeds are removed */
   candidates: number;
@@ -65,28 +65,34 @@ export type SnowballResult =
   | { error: string; articles: Article[] }
   | { articles: Article[]; total: number; snowball: SnowballReport };
 
-/** The PMIDs in what was given: digits only, each once, in the order given. */
-export function cleanPmids(given: string[]): string[] {
+/**
+ * The seeds in what was given, each once, in the order given: PMIDs as
+ * digits, and PubMed Central records as PMCIDs (PMC and digits).
+ */
+export function cleanSeedIds(given: string[]): string[] {
   const out: string[] = [];
   for (const raw of given) {
-    const id = String(raw).trim().replace(/^pmid[:\s]*/i, "");
-    if (/^\d{1,9}$/.test(id) && !out.includes(id)) out.push(id);
+    const text = String(raw).trim();
+    const pmc = /^pmc\s*:?\s*(\d{1,9})$/i.exec(text) ?? /^pmcid[:\s]*pmc\s*(\d{1,9})$/i.exec(text);
+    const id = pmc ? `PMC${pmc[1]}` : text.replace(/^pmid[:\s]*/i, "");
+    if ((/^\d{1,9}$/.test(id) || isPmcid(id)) && !out.includes(id)) out.push(id);
   }
   return out;
 }
 
 export async function runSnowball(given: string[], o: SnowballOptions, today: string = new Date().toISOString().slice(0, 10)): Promise<SnowballResult> {
-  const pmids = cleanPmids(given);
-  if (pmids.length === 0) return { error: "Give at least one PMID to snowball from.", articles: [] };
-  if (pmids.length > SNOWBALL_MAX_SEEDS) return { error: `Snowballing takes up to ${SNOWBALL_MAX_SEEDS} seeds at a time; ${pmids.length} were given.`, articles: [] };
+  const ids = cleanSeedIds(given);
+  if (ids.length === 0) return { error: "Give at least one PMID or PMCID to snowball from.", articles: [] };
+  if (ids.length > SNOWBALL_MAX_SEEDS) return { error: `Snowballing takes up to ${SNOWBALL_MAX_SEEDS} seeds at a time; ${ids.length} were given.`, articles: [] };
 
-  const links = await openalexSnowballLinks(pmids, o);
+  const links = await openalexSnowballLinks(ids, o);
   const seedsNotFound = links.seeds.filter(s => !s.found).map(s => s.pmid);
-  if (seedsNotFound.length === pmids.length) {
-    return { error: `OpenAlex has no record for ${pmids.length === 1 ? "this PMID" : "any of these PMIDs"}, so there are no citation links to follow.`, articles: [] };
+  if (seedsNotFound.length === ids.length) {
+    return { error: `OpenAlex has no record for ${ids.length === 1 ? "this seed" : "any of these seeds"}, so there are no citation links to follow.`, articles: [] };
   }
 
-  const ranked = rankCandidates(pmids, links.read);
+  // A seed given by PMCID is left out under its PMID too
+  const ranked = rankCandidates([...ids, ...links.seedPmids], links.read);
   const kept = ranked.filter(c => c.seeds >= o.minSeeds);
   const top = kept.slice(0, o.limit);
   const articles = top.length ? await pubmedFetchByIds(top.map(c => c.id)) : [];
@@ -94,7 +100,8 @@ export async function runSnowball(given: string[], o: SnowballOptions, today: st
 
   const facts: SnowballFacts = {
     date: today, direction: o.direction,
-    seeds: pmids.length, seedsNotFound: seedsNotFound.length,
+    seeds: ids.length, seedsNotFound: seedsNotFound.length,
+    pmcSeeds: links.seeds.filter(s => s.found && isPmcid(s.pmid)).length,
     backward: ranked.filter(c => c.links.some(l => l.kind === "cited_by_seed")).length,
     forward: ranked.filter(c => c.links.some(l => l.kind === "cites_seed")).length,
     backwardNotInPubmed: links.backwardNotInPubmed,
