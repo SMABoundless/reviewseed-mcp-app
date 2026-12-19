@@ -364,7 +364,7 @@ const EXPORT_FORMATS: { format: ExportFormat; label: string; title: string }[] =
   { format: "csv", label: "CSV", title: "CSV: for a spreadsheet" },
 ];
 type ExportOutcome = { saved: boolean; label: string; file: ExportFile } | { error: string };
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+const plural = (n: number, one: string) => `${n.toLocaleString("en-US")} ${one}${n === 1 ? "" : "s"}`;
 
 /** Build the file and hand it to the host to save; the outcome says whether it could. */
 async function saveExport(format: ExportFormat, label: string, records: Article[], source: Source): Promise<ExportOutcome> {
