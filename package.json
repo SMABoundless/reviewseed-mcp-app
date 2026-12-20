@@ -3,6 +3,9 @@
   "version": "2.0.0-beta.1",
   "description": "ReviewSeed MCP App — search PubMed, PubMed Central, ClinicalTrials.gov, and ERIC; explore MeSH/ERIC vocabulary with synonyms and hierarchy; assemble Boolean or ten-framework (PICO, PECO, SPIDER, PCC, ...) search strings",
   "license": "Apache-2.0",
+  "bugs": {
+    "url": "https://github.com/SMABoundless/reviewseed-mcp-app/issues"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/SMABoundless/reviewseed-mcp-app.git"
