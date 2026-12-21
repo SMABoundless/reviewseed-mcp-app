@@ -1,5 +1,7 @@
 # ReviewSeed MCP App
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25474355.svg)](https://doi.org/10.5281/zenodo.25474355)
+
 An MCP App that renders the full [ReviewSeed](https://reviewseed.library.northwestern.edu) interface inline inside a compatible host (such as Claude). Helps researchers build systematic review and scoping review search strings across **PubMed, PubMed Central, ClinicalTrials.gov, and ERIC** — searching each source, exploring the MeSH/ERIC Thesaurus vocabulary (synonyms, scope notes, broader/narrower hierarchy), harvesting terms from records, and assembling a Boolean or ten-framework (PICO, PECO, SPIDER, PCC, and six others) search string.
 
 Built with the [MCP Apps framework](https://apps.extensions.modelcontextprotocol.io/api/) (`@modelcontextprotocol/ext-apps`). Sibling to the [ReviewSeed website](https://github.com/nulib-ds/reviewseed) — this app mirrors the same four-source, vocabulary-explorer, ten-framework functionality as an MCP surface, plus tools (`reviewseed_vocab_search`, `reviewseed_assemble_query`) that are useful even when Claude never opens the UI.
@@ -475,6 +477,10 @@ Set `REVIEWSEED_VIEWS_START=open` in the server's environment (the same `"env"` 
 open instead.
 
 ---
+
+## Citing
+
+To cite the app, use the DOI [10.5281/zenodo.25474355](https://doi.org/10.5281/zenodo.25474355), which always resolves to the latest release; each release on [Zenodo](https://doi.org/10.5281/zenodo.25474355) also has a DOI of its own. GitHub's "Cite this repository" button gives the same record from [CITATION.cff](CITATION.cff).
 
 ## License
 
