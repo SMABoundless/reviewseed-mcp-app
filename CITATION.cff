@@ -1,0 +1,34 @@
+# Describes the ReviewSeed MCP App for GitHub's "Cite this repository" and for
+# Zenodo. Keep `version` in step with package.json, and add `doi:` once
+# Zenodo has minted one.
+cff-version: 1.2.0
+message: "If this app helped your research, please cite it as below."
+type: software
+title: ReviewSeed MCP App
+version: "2.0.0-beta.2"
+authors:
+  - family-names: Adams
+    given-names: Steven M.
+    affiliation: Northwestern University Libraries
+    orcid: "https://orcid.org/0000-0001-6443-7699"
+repository-code: "https://github.com/SMABoundless/reviewseed-mcp-app"
+license: Apache-2.0
+abstract: >-
+  An MCP App that brings ReviewSeed into hosts that support MCP Apps,
+  rendering its interface inside the conversation. It helps researchers build
+  systematic-review and scoping-review search strings from seed records in
+  PubMed, PubMed Central, ClinicalTrials.gov and ERIC: searching each source,
+  exploring MeSH and the ERIC Thesaurus, harvesting terms from records, and
+  assembling Boolean or framework-based search strings. Its vocabulary and
+  query-assembly tools also work without the interface.
+keywords:
+  - systematic reviews
+  - scoping reviews
+  - search strategy
+  - PubMed
+  - MeSH
+  - ERIC Thesaurus
+  - ClinicalTrials.gov
+  - libraries
+  - Model Context Protocol
+  - MCP Apps
