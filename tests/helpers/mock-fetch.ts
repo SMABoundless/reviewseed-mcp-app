@@ -13,6 +13,8 @@ export interface MockRoute {
   match: string;
   status?: number;
   body?: string;
+  /** Response headers, e.g. OpenAlex's x-ratelimit-remaining-usd. */
+  headers?: Record<string, string>;
   /**
    * Make `fetch` REJECT rather than resolve, the way a browser does when a
    * rate-limited response carries no CORS headers — the status is then
@@ -59,7 +61,7 @@ export function installMockFetch(routes: MockRoute[]): MockFetch {
       reject = step.reject;
     }
     if (reject) throw new TypeError(reject);
-    return new Response(body, { status });
+    return new Response(body, { status, headers: route.headers });
   }) as typeof fetch;
 
   return {

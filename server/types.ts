@@ -26,6 +26,10 @@ export interface Article {
   // one. A PMC record's key (`pmid`) is its PMCID, so this is where the PMID
   // goes. About one PMC record in eleven has no PubMed record and carries none.
   pubmedId?: string;
+  // PubMed and PubMed Central only, added to search results by
+  // server/citations.ts: the record's citation count in OpenAlex. Absent when
+  // OpenAlex does not hold the record or the counts could not be had.
+  citations?: number;
   peerReviewed?: boolean;
   ctStatus?: string;
   hasResults?: boolean;

@@ -140,8 +140,9 @@ server/
                         (pool + selections + provenance + search log), pure, injected clock
   snowball.ts           snowballing's pure half: ranks candidates by the seeds they link to, and
                         writes the methods paragraph. Shared with the website
-  openalex.ts           the citation links between PubMed records, read from OpenAlex. Its own
-                        adapter, optional OPENALEX_API_KEY; nothing else uses OpenAlex
+  openalex.ts           the citation links between PubMed records, and records' citation counts,
+                        read from OpenAlex. Its own adapter, optional OPENALEX_API_KEY
+  citations.ts          adds OpenAlex citation counts to PubMed and PubMed Central search results
   full-text.ts          what full text adds, the pure half: which keywords go to full text, and the
                         summary, cautions and methods paragraph. Shared with the website
   full-text-run.ts      one comparison on NCBI's history server: both searches, the links between
@@ -319,15 +320,33 @@ All public, no API key required for standard use:
 - [NLM MeSH Lookup / SPARQL](https://id.nlm.nih.gov/mesh/) — vocabulary explorer.
 - [ERIC](https://eric.ed.gov/?api) (`api.ies.ed.gov/eric/`) — no sort, no DOI field, no author-keyword field.
 - [ClinicalTrials.gov v2](https://clinicaltrials.gov/data-api/api) — Essie `AREA[...]` query syntax, token-based paging.
-- [OpenAlex](https://developers.openalex.org/) — citation links only, for snowballing. Without a key, requests share a small daily allowance with everyone on the same IP address.
+- [OpenAlex](https://developers.openalex.org/) — citation links, for snowballing, and citation counts on search results. Without a key, requests share a small daily allowance with everyone on the same IP address.
 
 Optional: set `NCBI_API_KEY` (free, from your [NCBI account settings](https://account.ncbi.nlm.nih.gov/settings/))
 in the server's environment to raise the limit for PubMed and PubMed Central to 10 req/sec — the server then paces at ~9/sec instead of ~2.85.
 For Claude Desktop, add it under the `"reviewseed"` entry's `"env"` in `claude_desktop_config.json`. Unset, nothing changes.
 
 Optional: set `OPENALEX_API_KEY` (free, from [openalex.org/settings/api-key](https://openalex.org/settings/api-key)) the same way.
-It gives this install its own daily allowance for snowballing, ten times the shared one. Unset, snowballing still works
+It gives this install its own daily allowance for snowballing and citation counts, ten times the shared one. Unset, snowballing still works
 until the shared allowance for your IP address runs out, and then says so.
+
+Optional: set `REVIEWSEED_CITATION_COUNTS=off` to stop asking OpenAlex for citation counts on search results.
+
+### Citation counts on search results
+
+PubMed and PubMed Central records returned by `reviewseed_search`, `reviewseed_advanced_search`,
+`reviewseed_author_search` and `reviewseed_lookup` carry `citations`: the record's count in OpenAlex
+(`cited_by_count`). The panel shows it at the end of the record's details line ("· 186 citations in OpenAlex"), in
+the wording snowballing uses. ERIC and ClinicalTrials.gov records get none.
+
+- **Cost.** One OpenAlex request for a page of up to 50 records, $0.0001. Counts are kept for an hour, so paging back
+  asks nothing.
+- **Never in the way.** The request is tried once, with an 8-second limit. If it fails, the records come back as
+  usual, without counts, and `citationsNote` says why (the panel shows it above the list). Once OpenAlex reports less
+  than $0.02 of the day's allowance left, counts stop and the rest is kept for snowballing.
+- **What a count is.** OpenAlex's count; other indexes count differently, and a Cochrane review's count covers all
+  its versions. A record OpenAlex does not hold yet, such as one added to PubMed in the last day or two, has none.
+- The website does the same, with one request a page of ten (`docs/REQUIREMENTS.md` §6.4.6 there).
 
 ### PubMed Central
 

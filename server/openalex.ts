@@ -55,6 +55,16 @@ const pmcidOf = (w: OpenAlexWork): string => {
 /** A seed given as a PubMed Central record: PMC and digits. */
 export const isPmcid = (id: string): boolean => /^PMC\d+$/.test(id);
 
+// What OpenAlex last said is left of the day's allowance, from any reply.
+// Citation counts stop below CITATION_COUNT_RESERVE_USD (see openalexCitationCounts).
+let remainingUsd = Infinity;
+function noteAllowance(r: Response): void {
+  const left = Number.parseFloat(r.headers.get("x-ratelimit-remaining-usd") ?? "");
+  if (Number.isFinite(left)) remainingUsd = left;
+}
+/** For tests: forget the allowance last reported. */
+export function resetOpenalexAllowance(): void { remainingUsd = Infinity; }
+
 async function openalexList(query: string, attempt = 0): Promise<OpenAlexList> {
   await limit();
   const url = `${OPENALEX_BASE}/works?${query}&include_pulled=true${OPENALEX_API_KEY ? `&api_key=${encodeURIComponent(OPENALEX_API_KEY)}` : ""}`;
@@ -68,6 +78,7 @@ async function openalexList(query: string, attempt = 0): Promise<OpenAlexList> {
     }
     throw new Error(`OpenAlex could not be reached: ${err instanceof Error ? err.message : String(err)}`);
   }
+  noteAllowance(r);
   if (r.ok) return (await r.json()) as OpenAlexList;
 
   const remaining = Number.parseFloat(r.headers.get("x-ratelimit-remaining-usd") ?? "");
@@ -232,4 +243,53 @@ export async function openalexSnowballLinks(
   }
 
   return { seeds, read, backwardNotInPubmed: backward ? Math.max(0, citedInAll - cited.size) : 0, seedPmids, requests };
+}
+
+// ── Citation counts (2026-12-23) ─────────────────────────────────────────────
+// OpenAlex's cited_by_count for PubMed and PubMed Central records, added to
+// search results by server/citations.ts. The website does the same (its
+// openalexCitationCounts page-global). The counts are a courtesy and
+// snowballing is not, so they come out of the allowance only while
+// CITATION_COUNT_RESERVE_USD is left, and each request is tried once, briefly:
+// a search is never held up or failed for them.
+export const CITATION_COUNT_RESERVE_USD = 0.02;
+export const CITATION_COUNT_TIMEOUT_MS = 8000;
+
+/**
+ * Counts for the given PMIDs and PMCIDs (PMC and digits): a Map from each id
+ * OpenAlex holds to its count. Throws, with a sentence to pass on, when the
+ * counts cannot be had.
+ */
+export async function openalexCitationCounts(ids: string[]): Promise<Map<string, number>> {
+  if (remainingUsd < CITATION_COUNT_RESERVE_USD) {
+    throw new Error(`OpenAlex's daily allowance is nearly used up, and what is left is kept for snowballing; counts return after midnight UTC.${KEY_HINT}`);
+  }
+  const counts = new Map<string, number>();
+  const groups: Array<[string, string[], (w: OpenAlexWork) => string]> = [
+    ["pmid", ids.filter(id => !isPmcid(id)), pmidOf],
+    ["pmcid", ids.filter(isPmcid), pmcidOf],
+  ];
+  for (const [field, list, idOf] of groups) {
+    for (let i = 0; i < list.length; i += SEEDS_PER_FILTER) {
+      const batch = list.slice(i, i + SEEDS_PER_FILTER);
+      await limit();
+      const url = `${OPENALEX_BASE}/works?filter=${field}:${batch.join("|")}&per_page=${OPENALEX_PAGE}&select=ids,cited_by_count&include_pulled=true${OPENALEX_API_KEY ? `&api_key=${encodeURIComponent(OPENALEX_API_KEY)}` : ""}`;
+      let r: Response;
+      try {
+        r = await fetch(url, { signal: AbortSignal.timeout(CITATION_COUNT_TIMEOUT_MS) });
+      } catch {
+        throw new Error("OpenAlex, which supplies them, did not answer in time.");
+      }
+      noteAllowance(r);
+      if (r.status === 429) throw new Error(`OpenAlex's daily allowance is used up; counts return after midnight UTC.${KEY_HINT}`);
+      if (!r.ok) throw new Error(`OpenAlex, which supplies them, is having trouble (HTTP ${r.status}).`);
+      const j = (await r.json()) as OpenAlexList;
+      for (const w of j.results ?? []) {
+        const id = idOf(w);
+        // Two OpenAlex works can carry one id; the more cited is the fuller record
+        if (id && batch.includes(id)) counts.set(id, Math.max(counts.get(id) ?? 0, w.cited_by_count ?? 0));
+      }
+    }
+  }
+  return counts;
 }
