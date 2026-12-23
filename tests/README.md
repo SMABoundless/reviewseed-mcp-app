@@ -39,6 +39,7 @@ npm run snapshot      # regenerate the generated fixtures after changing shared 
 | `unit/match.test.ts` | `matchedVia` word-boundary matching, truncated terms (`acceptab*`), words inside author keywords, regex escaping, immutability | none |
 | `unit/eric-thesaurus.test.ts` | Shipped ERIC Thesaurus snapshot: synonym search, ranking, hierarchy | none (local asset) |
 | `integration/tools.test.ts` | Real MCP client ↔ server over `InMemoryTransport`, all HTTP stubbed | stubbed |
+| `integration/citations.test.ts` | OpenAlex citation counts on search results: one request a page by PMID or PMCID, counts kept between calls, a `citationsNote` and no retry when OpenAlex fails, no request below the allowance kept for snowballing, none for ERIC, all four record-listing tools, `REVIEWSEED_CITATION_COUNTS=off` | stubbed |
 | `live/smoke.test.ts` | Upstream API contracts still match what the adapters parse | **real** |
 
 ## Cross-repo parity (the important part)

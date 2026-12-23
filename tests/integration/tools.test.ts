@@ -1446,7 +1446,8 @@ test("pmc search makes no PMC fetch when every record on the page is in PubMed",
   ]);
   const r = payload(await call("reviewseed_search", { source: "pmc", query: "x[tiab]" }));
   assert.equal(r.articles.length, 1);
-  assert.equal(mock.calls.length, 3, "search, summaries, PubMed records");
+  // OpenAlex's citation counts are tested in citations.test.ts
+  assert.equal(mock.calls.filter(c => !c.url.includes("api.openalex.org")).length, 3, "search, summaries, PubMed records");
 });
 
 test("pmc search still lists a lone record when PMC's own XML cannot be read", async () => {

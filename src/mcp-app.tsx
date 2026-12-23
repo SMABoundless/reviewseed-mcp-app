@@ -1056,6 +1056,8 @@ function ReviewSeed() {
   // Pasted entries that produced no record. Shown under the paste box so a
   // list that comes back short says which references are missing.
   const [unmatched, setUnmatched] = useState<UnmatchedReport | null>(null);
+  // Why the list has no citation counts (server/citations.ts), when it has none
+  const [citationsNote, setCitationsNote] = useState("");
   const [articles, setArticles] = useState<Article[]>([]);
   const [selected, setSelected] = useState(new Set<string>());
   // Set while the list shows a snowballing's candidates and not a search or
@@ -1242,9 +1244,10 @@ function ReviewSeed() {
   // advanced builder. Author search and citation lookup assemble their query
   // inside the server tool, so logging what the UI sent would misreport what
   // actually ran; they're omitted deliberately rather than approximated.
-  const applyResult = (r: { articles: Article[]; total?: number; error?: string }, log?: { source: Source; query: string }) => {
+  const applyResult = (r: { articles: Article[]; total?: number; error?: string; citationsNote?: string }, log?: { source: Source; query: string }) => {
     // Any new list replaces a snowballing's candidates or a full-text list; each sets its own afterwards
     setSnowball(null); setFullText(null); setFullTextNote("");
+    setCitationsNote(r.citationsNote ?? "");
     if (r.error) { setError(r.error); setArticles([]); return; }
     setArticles(r.articles); setTotal(r.total ?? r.articles.length);
     if (log) setSearchLog(l => [...l, { at: new Date().toISOString(), source: log.source, query: log.query, total: r.total ?? r.articles.length }]);
@@ -1575,6 +1578,9 @@ function ReviewSeed() {
             {flagCoverageNote(source) && (
               <p style={{ margin: "0 0 12px", fontSize: 11.5, color: c.ink3, lineHeight: 1.5 }}>{flagCoverageNote(source)}</p>
             )}
+            {citationsNote && !snowball && !fullText && (
+              <p role="status" style={{ margin: "0 0 12px", fontSize: 11.5, color: c.ink3, lineHeight: 1.5 }}>{citationsNote}</p>
+            )}
             <ExportBar c={c} records={articles.filter(a => selected.has(a.pmid))} source={source} />
             {articles.map(a => {
               const sel = selected.has(a.pmid);
@@ -1596,6 +1602,9 @@ function ReviewSeed() {
                       </span>
                     ))}
                     {" "}· {a.journal}{a.year ? ` (${a.year})` : ""} · {a.pmid}{a.pubmedId ? ` · PMID ${a.pubmedId}` : ""}{a.ctStatus ? ` · ${a.ctStatus}` : ""}
+                    {typeof a.citations === "number" && !snowball?.report.links[a.pmid] && (
+                      <span title="OpenAlex's count of works citing this record. Other indexes count differently.">{" "}· {citationsInWords(a.citations)}</span>
+                    )}
                     {passageTerms.length > 0 && (
                       <>{" "}· <button type="button" onClick={e => { e.stopPropagation(); void togglePassages(a.pmid); }} aria-expanded={!!passages[a.pmid]}
                         title="Reads this article in PubMed Central and shows where the search's full-text keywords matched"

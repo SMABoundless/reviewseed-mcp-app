@@ -25,6 +25,7 @@ import { buildSearchProtocol, buildTermYield, type TermSources } from "./server/
 import { prismaCounts } from "./server/export.js";
 import { buildExportFile } from "./server/export-file.js";
 import { withFlags } from "./server/flags.js";
+import { withCitations } from "./server/citations.js";
 import { runSnowball, SNOWBALL_DEFAULT_CITATIONS, SNOWBALL_MAX_CITATIONS, SNOWBALL_MAX_SEEDS, SNOWBALL_MAX_SHOWN } from "./server/snowball-run.js";
 import { buildDriftReport } from "./server/drift.js";
 import { buildQueryVariants, leaveOneOutVariants } from "./server/variants.js";
@@ -195,6 +196,9 @@ export function createServer(): McpServer {
         "Always give a PubMed Central term a field tag, since an untagged term is also searched in reference lists, and do not reuse PubMed's [pt], [ab] or [ot] there: " +
         "PubMed Central reads a tag it does not have as All Fields without saying so (reviewseed_lint_query names them). " +
         "A PubMed Central record's `pmid` is its PMCID; `pubmedId` holds its PMID when it is also in PubMed. Pass on `coverageNote` with any PubMed Central count. " +
+        "PubMed and PubMed Central records carry `citations`, their citation count in OpenAlex (also in reviewseed_advanced_search, reviewseed_author_search " +
+        "and reviewseed_lookup): name OpenAlex when quoting one, since other indexes count differently, and do not rank records by it for a review. " +
+        "`citationsNote` says why counts are missing, when they are. " +
         "Renders as an interactive result picker when the UI is available.",
       inputSchema: z.object({
         source: sourceEnum.describe(SOURCE_HINT),
@@ -226,7 +230,7 @@ export function createServer(): McpServer {
       try {
         const r = await runSearch(source, query, page, pageSize);
         // matchedVia is computed on the full record (it reads the abstract), then trimmed.
-        return textResult(withPmcNotes(source, withDetail(withFlags({ ...r, articles: withMatchedVia(r.articles, matchTerms) }), detail), query));
+        return textResult(withPmcNotes(source, withDetail(withFlags(await withCitations({ ...r, articles: withMatchedVia(r.articles, matchTerms) })), detail), query));
       } catch (e) { return errorResult(e); }
     },
   );
@@ -252,7 +256,7 @@ export function createServer(): McpServer {
           : source === "trials" ? await ctLookup(text)
           : source === "pmc" ? await pmcLookup(text)
           : await pubmedLookup(text);
-        return textResult(withPmcNotes(source, withDetail(withFlags(r), detail)));
+        return textResult(withPmcNotes(source, withDetail(withFlags(await withCitations(r)), detail)));
       } catch (e) { return errorResult(e); }
     },
   );
@@ -335,7 +339,7 @@ export function createServer(): McpServer {
         }).join(" ");
         if (!run) return textResult(withPmcNotes(source, { query }, query));
         const results = await runSearch(source, query, page, 10);
-        return textResult(withPmcNotes(source, withDetail(withFlags({ query, ...results }), detail), query));
+        return textResult(withPmcNotes(source, withDetail(withFlags(await withCitations({ query, ...results })), detail), query));
       } catch (e) { return errorResult(e); }
     },
   );
@@ -432,7 +436,7 @@ export function createServer(): McpServer {
           : source === "trials" ? await ctAuthorSearch(name)
           : source === "pmc" ? await pmcAuthorSearch(name, page, 10)
           : await pubmedAuthorSearch(name, page, 10);
-        return textResult(withPmcNotes(source, withDetail(withFlags(r), detail)));
+        return textResult(withPmcNotes(source, withDetail(withFlags(await withCitations(r)), detail)));
       } catch (e) { return errorResult(e); }
     },
   );
