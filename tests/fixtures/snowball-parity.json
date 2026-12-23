@@ -599,6 +599,28 @@
       "expected": "cited by seed 1; cites seed 1"
     }
   ],
+  "citationWords": [
+    {
+      "citations": 0,
+      "expected": "0 citations in OpenAlex"
+    },
+    {
+      "citations": 1,
+      "expected": "1 citation in OpenAlex"
+    },
+    {
+      "citations": 2,
+      "expected": "2 citations in OpenAlex"
+    },
+    {
+      "citations": 757,
+      "expected": "757 citations in OpenAlex"
+    },
+    {
+      "citations": 48072,
+      "expected": "48,072 citations in OpenAlex"
+    }
+  ],
   "facts": [
     {
       "name": "both directions, nothing left out",
