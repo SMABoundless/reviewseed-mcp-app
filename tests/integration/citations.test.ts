@@ -13,7 +13,8 @@ import { installMockFetch, esearchJson, efetchXml, ericJson, pmcSummaryJson, typ
 let h: Harness;
 let mock: MockFetch | undefined;
 
-before(async () => { h = await startHarness(); });
+// Never reads the UI resource, so leaves dist/ alone (see startHarness)
+before(async () => { h = await startHarness({ ui: false }); });
 after(async () => { await h.close(); });
 beforeEach(() => { mock = undefined; clearCitationCache(); resetOpenalexAllowance(); delete process.env.REVIEWSEED_CITATION_COUNTS; });
 afterEach(() => { mock?.restore(); });

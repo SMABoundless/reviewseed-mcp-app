@@ -29,8 +29,14 @@ export interface Harness {
   close(): Promise<void>;
 }
 
-export async function startHarness(): Promise<Harness> {
-  const cleanupHtml = ensureDistHtml();
+/**
+ * `ui: false` for a test file that never reads the UI resource. Test files run
+ * in parallel, and a file that stands in the placeholder removes it when it
+ * finishes, so only the file that reads the resource (tools.test.ts) should
+ * create it; a second file doing so could pull it from under the first.
+ */
+export async function startHarness({ ui = true }: { ui?: boolean } = {}): Promise<Harness> {
+  const cleanupHtml = ui ? ensureDistHtml() : () => {};
   const server = createServer();
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "reviewseed-tests", version: "1.0.0" });
