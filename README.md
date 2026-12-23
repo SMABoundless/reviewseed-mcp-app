@@ -427,6 +427,10 @@ how it is linked ("cited by seeds 1 and 4; cites seed 2"). **Back to the seeds**
 - **Later versions.** OpenAlex keeps the versions of a work as one record and gives it the newest version's PMID, so
   a 2019 seed that cited a Cochrane review can come back "citing" its 2025 update. A record PubMed dates more than a
   year after a seed listed as citing it carries a `note` in `snowball.links`, shown under the record in the panel.
+- **Citation counts.** Each record's line in the panel ends with its count in OpenAlex ("757 citations in
+  OpenAlex"), also given as `citations` in `snowball.links`. The count comes with the citation links, so it costs no
+  extra request. It is OpenAlex's count, and other indexes count differently (Google Scholar usually higher); a
+  Cochrane review's count covers all its versions. Records are still ranked by seeds first; the count only breaks ties.
 - **Seeds with no citation data** are listed in `seedsNotFound` and named in the panel, and the rest are still read.
 - **When OpenAlex falters.** A network failure, a 429 or a server error is tried once more before the tool gives up,
   because a snowballing is several requests and one passing 504 would otherwise throw the rest away.

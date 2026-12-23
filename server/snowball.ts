@@ -150,6 +150,15 @@ export const OPENALEX_REFERENCE = "Priem, J., Piwowar, H., & Orr, R. (2022). Ope
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 // Not toLocaleString: the two repos run in different engines, and the fixture needs one answer
 const num = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+/**
+ * A candidate's citation count as shown beside its links ("757 citations in
+ * OpenAlex"). The count is OpenAlex's `cited_by_count`, read with the links;
+ * naming the source matters, since other indexes count differently.
+ */
+export function citationsInWords(n: number): string {
+  return `${num(n)} citation${n === 1 ? "" : "s"} in OpenAlex`;
+}
 const records = (n: number): string => `${num(n)} record${n === 1 ? "" : "s"}`;
 
 export type Direction = "both" | "backward" | "forward";

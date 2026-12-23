@@ -267,7 +267,7 @@ export function createServer(): McpServer {
         "Citation searching (snowballing) from PubMed or PubMed Central records you already trust: finds the PubMed records they cite (backward) and the " +
         "PubMed records that cite them (forward), and returns the best-connected first, ranked by how many of the seeds each is linked to. " +
         "The results are ordinary ReviewSeed records with MeSH headings and keywords, so they can be harvested like any other; retracted " +
-        "ones are flagged. `snowball.links` says, for each record by PMID, how it is linked (\"cited by seeds 1 and 4; cites seed 2\"); seed " +
+        "ones are flagged. `snowball.links` says, for each record by PMID, how it is linked (\"cited by seeds 1 and 4; cites seed 2\") and `citations`, its citation count in OpenAlex (other indexes count differently, so name the source when quoting it); seed " +
         "numbers follow the order of `pmids`. `snowball.methods` is a paragraph for a review's methods section: pass it on when the user is " +
         "writing up a search, with `snowball.reference`, the reference OpenAlex asks to be cited. `snowball.seedsNotFound` lists seeds with no citation data. `snowball.notes` holds what the user should be " +
         "told: a seed whose citing records were not all read, and records dated after a seed listed as citing them (later versions of the " +

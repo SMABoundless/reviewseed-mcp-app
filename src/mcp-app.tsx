@@ -18,7 +18,7 @@ import { unmatchedSummary, type LookupResult, type UnmatchedReport } from "../se
 import { buildExportFile, type ExportFile, type ExportFormat } from "../server/export-file.js";
 import { flagCoverageNote, isPulled, pulledSummary, recordFlags } from "../server/flags.js";
 import type { SnowballReport, SnowballResult } from "../server/snowball-run.js";
-import { seedNumbers } from "../server/snowball.js";
+import { citationsInWords, seedNumbers } from "../server/snowball.js";
 import { fullTextTermsIn, type PassageFacts } from "../server/passages.js";
 import { copyText } from "./copy.js";
 import { foldKey, recallFold, rememberFold, startsOpen } from "./fold-state.js";
@@ -1608,6 +1608,10 @@ function ReviewSeed() {
                   {snowball?.report.links[a.pmid] && (
                     <div style={{ fontSize: 11.5, color: c.accent, marginBottom: 6, fontFamily: SANS, fontWeight: 500 }}>
                       {snowball.report.links[a.pmid].text.replace(/^./, ch => ch.toUpperCase())}
+                      <span style={{ color: c.ink3, fontWeight: 400 }}
+                        title="OpenAlex's count of works citing this record, read with the citation links. Other indexes count differently.">
+                        {" "}· {citationsInWords(snowball.report.links[a.pmid].citations)}
+                      </span>
                       {snowball.report.links[a.pmid].note && (
                         <div style={{ color: c.ink3, fontWeight: 400, marginTop: 2 }}>{snowball.report.links[a.pmid].note}</div>
                       )}
