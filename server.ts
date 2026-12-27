@@ -24,6 +24,7 @@ import { buildReceipt, diffReceipts } from "./server/receipt.js";
 import { buildSearchProtocol, buildTermYield, type TermSources } from "./server/protocol.js";
 import { prismaCounts } from "./server/export.js";
 import { buildExportFile } from "./server/export-file.js";
+import { ET_AL } from "./server/author-names.js";
 import { withFlags } from "./server/flags.js";
 import { withCitations } from "./server/citations.js";
 import { runSnowball, SNOWBALL_DEFAULT_CITATIONS, SNOWBALL_MAX_CITATIONS, SNOWBALL_MAX_SEEDS, SNOWBALL_MAX_SHOWN } from "./server/snowball-run.js";
@@ -115,19 +116,27 @@ const FRAMEWORK_HINT =
 const detailSchema = z.enum(["full", "brief"]).default("full").describe(
   "\"brief\" drops abstracts and shortens author lists to the first three — roughly a quarter of the size, with " +
   "titles, ids, MeSH headings / ERIC descriptors and keywords intact. Prefer it when working headlessly: scanning " +
-  "what a query finds, or harvesting vocabulary. Use \"full\" (default) when you need to read abstracts.",
+  "what a query finds, or harvesting vocabulary. Use \"full\" (default) when you need to read abstracts, or to export: " +
+  "an export can only hold the authors its records carry.",
 );
 const BRIEF_NOTE = "Brief records: abstracts omitted, author lists cut to three. Repeat with detail \"full\", or pass specific ids to reviewseed_lookup, to read abstracts.";
+// A paper can carry over a thousand authors, and a page of those would flood a
+// conversation. The ceiling is high enough that few records meet it, and a cut
+// list says so: it ends in "et al.", which exports report.
+const MAX_REPLY_AUTHORS = 100;
+const firstAuthors = (authors: string[], max: number): string[] =>
+  authors.length > max ? [...authors.slice(0, max), ET_AL] : authors;
 function briefArticles<T extends Article>(articles: T[]): T[] {
   return articles.map(a => ({
     ...a,
     abstract: "",
-    authors: a.authors.length > 3 ? [...a.authors.slice(0, 3), "et al."] : a.authors,
+    authors: firstAuthors(a.authors, 3),
   }));
 }
 /** Apply `detail` to any result carrying an `articles` array. */
 function withDetail<R extends { articles: Article[] }>(r: R, detail: "full" | "brief"): R | (R & { detail: "brief"; note: string }) {
-  return detail === "brief" ? { ...r, articles: briefArticles(r.articles), detail: "brief" as const, note: BRIEF_NOTE } : r;
+  return detail === "brief" ? { ...r, articles: briefArticles(r.articles), detail: "brief" as const, note: BRIEF_NOTE }
+    : { ...r, articles: r.articles.map(a => ({ ...a, authors: firstAuthors(a.authors, MAX_REPLY_AUTHORS) })) };
 }
 
 function textResult(payload: unknown) {
@@ -666,7 +675,7 @@ export function createServer(): McpServer {
       inputSchema: z.object({
         format: z.enum(["ris", "bibtex", "csv"]).default("ris"),
         records: z.array(z.record(z.string(), z.unknown())).min(1)
-          .describe("Article objects as returned by reviewseed_search / _lookup"),
+          .describe("Article objects as returned by reviewseed_search / _lookup with detail \"full\"; brief ones have lost most of their authors"),
         source: sourceEnum.optional().describe("Fallback database for records that don't carry `src`"),
         searchLog: z.array(z.object({ at: z.string(), source: z.string(), query: z.string(), total: z.number() }))
           .default([]).describe("The protocol's search log, to compute PRISMA identified counts"),

@@ -64,7 +64,7 @@ const pubmedArticles: Article[] = [
   "A very long made-up title that runs well past one line, to show how a record card wraps when the title of the article is unusually wordy and detailed",
 ].map((title, i): Article => ({
   ...blank, src: "pubmed", pmid: String(30567700 + i), doi: `10.5555/preview.${i}`, title,
-  authors: i % 3 === 0 ? ["Ada Example", "Ben Sample", "Chidi Placeholder"] : ["Dana Madeup", "Eli Invented"],
+  authors: i % 3 === 0 ? ["Example A", "Sample B", "Placeholder Study Group", "Fourth D", "Fifth E"] : ["Dana Madeup", "Eli Invented"],
   year: String(2025 - (i % 4)), journal: "Journal of Made-up Data",
   keywords: i % 2 === 0 ? ["burnout", "mindfulness", "clinicians"] : ["resilience", "workload"],
   mesh: i % 2 === 0 ? ["Burnout, Professional", "Mindfulness", "Health Personnel"] : ["Resilience, Psychological", "Workload"],

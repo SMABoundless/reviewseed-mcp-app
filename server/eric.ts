@@ -34,7 +34,7 @@ export function parseEricDoc(doc: EricDoc): Article {
     title: (Array.isArray(doc.title) ? doc.title[0] : doc.title) ?? "Untitled",
     journal: doc.source ?? "",
     year: doc.publicationdateyear ? String(doc.publicationdateyear) : "",
-    authors: (doc.author ?? []).slice(0, 4),
+    authors: doc.author ?? [],
     mesh: [],
     eric: (doc.subject ?? []).map(s => s.trim()).filter(Boolean),
     keywords: [],

@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import {
   csvCell, dedupeRecords, prismaCounts, texEscape, toBibtex, toCsv, toRis,
 } from "../../server/export.js";
+import { authorField, bibtexName, risName } from "../../server/author-names.js";
 
 const FIXTURE = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "fixtures", "export-parity.json");
 const fx = JSON.parse(fs.readFileSync(FIXTURE, "utf-8"));
@@ -30,6 +31,13 @@ for (const c of fx.cellCases) {
 }
 for (const c of fx.texCases) {
   test(`TeX escape parity: ${c.name}`, () => assert.equal(texEscape(c.value), c.expected));
+}
+for (const c of fx.nameCases) {
+  test(`author name parity: ${c.source ?? "no source"}: ${c.name}`, () => {
+    assert.equal(risName(c.value, c.source), c.ris);
+    assert.equal(bibtexName(c.value, c.source, texEscape), c.bibtex);
+    if (c.field) assert.equal(authorField(c.value), c.field);
+  });
 }
 for (const c of fx.dedupeCases) {
   test(`dedupe parity: ${c.name}`, () => {

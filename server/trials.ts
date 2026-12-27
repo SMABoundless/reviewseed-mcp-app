@@ -41,7 +41,7 @@ export function parseCtStudy(st: any): Article {
     title: idm.briefTitle ?? "Untitled study",
     journal: ps.sponsorCollaboratorsModule?.leadSponsor?.name ?? "",
     year: (ps.statusModule?.startDateStruct?.date ?? "").slice(0, 4),
-    authors: ((ps.contactsLocationsModule?.overallOfficials ?? []) as any[]).slice(0, 4).map(o => o.name).filter(Boolean),
+    authors: ((ps.contactsLocationsModule?.overallOfficials ?? []) as any[]).map(o => o.name).filter(Boolean),
     mesh: [...new Set<string>(meshes)],
     eric: [],
     keywords: kws,

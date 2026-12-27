@@ -35,3 +35,13 @@ test("deduplication can be switched off", () => {
   assert.equal(file.duplicatesRemoved, 0);
   assert.match(file.dedupeNote, /skipped/);
 });
+
+test("a record with a shortened author list is reported, and et al. is not exported as an author", () => {
+  const cut: ExportRecord = { src: "pubmed", pmid: "4", title: "Cut", authors: ["Doe J", "Roe A", "Poe P", "et al."] };
+  const ris = buildExportFile("ris", [...RECORDS, cut]);
+  assert.match(ris.authorsNote ?? "", /incomplete for 1 record, .*: 4\.$/);
+  assert.equal(ris.content.match(/^AU {2}- /gm)?.length, 4);
+  assert.ok(!ris.content.includes("et al"));
+  assert.ok(buildExportFile("bibtex", [cut]).content.includes("author = {Doe, J and Roe, A and Poe, P and others}"));
+  assert.equal(buildExportFile("ris", RECORDS).authorsNote, undefined);
+});

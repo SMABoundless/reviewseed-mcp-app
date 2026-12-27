@@ -18,6 +18,7 @@
 // the summaries (which say which records have a PMID), then the PubMed
 // records. A fourth only when the page holds a record with no PMID.
 import { DOMParser } from "@xmldom/xmldom";
+import { authorField } from "./author-names.js";
 import { buildUnmatched, cleanDoi, withUnmatched, type LookupResult } from "./lookup.js";
 import { efetchXml, esearch, NCBI_BASE, ncbiFetch } from "./pubmed.js";
 import type { Article, SearchResult } from "./types.js";
@@ -65,7 +66,7 @@ export function parsePmcSummaries(json: any): Record<string, PmcSummary> {
       pubmedId: /^[1-9]\d*$/.test(pmid) ? pmid : "",
       doi: idOf("doi"),
       title: squeeze(stripTags(String(d.title ?? ""))),
-      authors: ((d.authors ?? []) as any[]).map(a => String(a?.name ?? "").trim()).filter(Boolean).slice(0, 4),
+      authors: ((d.authors ?? []) as any[]).map(a => String(a?.name ?? "").trim()).filter(Boolean),
       journal: String(d.fulljournalname || d.source || "").trim(),
       year: String(d.pubdate || d.epubdate || d.printpubdate || "").match(/\d{4}/)?.[0] ?? "",
     };
@@ -229,7 +230,7 @@ export async function pmcSearch(term: string, page: number, pageSize: number): P
 }
 
 export async function pmcAuthorSearch(name: string, page: number, pageSize: number): Promise<SearchResult> {
-  return pmcSearch(`"${name}"[au]`, page, pageSize);
+  return pmcSearch(`"${name}"[${authorField(name)}]`, page, pageSize);
 }
 
 // PMCIDs are exact. A PMID or a DOI is looked up in PMC, so one whose article

@@ -433,6 +433,7 @@ function ExportOutcomeNote({ c, outcome }: { c: Theme; outcome: ExportOutcome })
             {copyState === "failed" && <span style={{ color: c.error }}> Copying was blocked here too. Ask Claude to export these records instead.</span>}
           </>}
       {outcome.file.duplicatesRemoved > 0 && ` ${plural(outcome.file.duplicatesRemoved, "repeated record")} removed (${outcome.file.removedIds.join(", ")}).`}
+      {outcome.file.authorsNote && ` ${outcome.file.authorsNote}`}
     </div>
   );
 }
@@ -1595,12 +1596,13 @@ function ReviewSeed() {
                     {a.title}
                   </div>
                   <div style={{ fontSize: 11.5, color: c.ink3, marginBottom: 6, fontFamily: SANS }}>
-                    {a.authors.map((name, i) => (
-                      <span key={name}>
+                    {a.authors.slice(0, 3).map((name, i) => (
+                      <span key={`${name}${i}`}>
                         {i > 0 && ", "}
                         <button onClick={e => { e.stopPropagation(); doAuthorSearch(name); }} style={{ background: "none", border: "none", padding: 0, color: c.ink3, textDecoration: "underline", cursor: "pointer", fontSize: 11.5, fontFamily: SANS }}>{name}</button>
                       </span>
                     ))}
+                    {a.authors.length > 3 && ", et al."}
                     {" "}· {a.journal}{a.year ? ` (${a.year})` : ""} · {a.pmid}{a.pubmedId ? ` · PMID ${a.pubmedId}` : ""}{a.ctStatus ? ` · ${a.ctStatus}` : ""}
                     {typeof a.citations === "number" && !snowball?.report.links[a.pmid] && (
                       <span title="OpenAlex's count of works citing this record. Other indexes count differently.">{" "}· {citationsInWords(a.citations)}</span>

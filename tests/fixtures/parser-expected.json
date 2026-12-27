@@ -28,7 +28,9 @@
       "pmid": "22486677",
       "doi": "",
       "title": "An older record.",
-      "authors": [],
+      "authors": [
+        "A Study Group"
+      ],
       "year": "1998",
       "journal": "J Old",
       "keywords": [],
@@ -47,7 +49,8 @@
         "Hazan C",
         "Shaver P",
         "Third A",
-        "Fourth B"
+        "Fourth B",
+        "Fifth C"
       ],
       "year": "2019",
       "journal": "Advances in health sciences education : theory and practice",
@@ -76,7 +79,8 @@
         "Leyenaar JK",
         "Acquilano SC",
         "Taylor JA",
-        "Freyleue SD"
+        "Freyleue SD",
+        "Schaefer AP"
       ],
       "year": "2025",
       "journal": "Patient-Centered Outcomes Research Institute (PCORI)",
@@ -101,7 +105,8 @@
       "Duke, Nell K.",
       "Cartwright, Kelly B.",
       "Third, A.",
-      "Fourth, B."
+      "Fourth, B.",
+      "Fifth, C."
     ],
     "mesh": [],
     "eric": [
@@ -186,7 +191,8 @@
         "One A",
         "Two B",
         "Three C",
-        "Four D"
+        "Four D",
+        "Five E"
       ],
       "year": "2025",
       "journal": "Paediatrics & Child Health",

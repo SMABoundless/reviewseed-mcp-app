@@ -151,8 +151,8 @@ test("a book and a chapter found by a search export as BOOK and CHAP, not as jou
 
   const ris = payload(await call("reviewseed_export_records", { format: "ris", records: found.articles }));
   assert.deepEqual(ris.content.match(/^TY  - \w+/gm), ["TY  - JOUR", "TY  - BOOK", "TY  - CHAP"]);
-  assert.match(ris.content, /TY  - BOOK\r\nTI  - A Handbook of Pain\r\nAU  - Roe R\r\nPB  - Test Press\r\n/);
-  assert.match(ris.content, /TY  - CHAP\r\nTI  - Neuropathic pain\r\nAU  - Poe P\r\nT2  - A Handbook of Pain\r\n/);
+  assert.match(ris.content, /TY  - BOOK\r\nTI  - A Handbook of Pain\r\nAU  - Roe, R\r\nPB  - Test Press\r\n/);
+  assert.match(ris.content, /TY  - CHAP\r\nTI  - Neuropathic pain\r\nAU  - Poe, P\r\nT2  - A Handbook of Pain\r\n/);
 
   const bib = payload(await call("reviewseed_export_records", { format: "bibtex", records: found.articles }));
   assert.deepEqual(bib.content.match(/^@\w+/gm), ["@article", "@book", "@incollection"]);
@@ -341,6 +341,23 @@ test("advanced_search assembles per-source syntax without running when run:false
     source: "trials", run: false, rows: [{ field: "ConditionSearch", value: "heart failure" }],
   }));
   assert.equal(ct.query, 'AREA[ConditionSearch]"heart failure"');
+});
+
+// ── Author lists ─────────────────────────────────────────────────────────────
+test("a full search result carries every author up to 100, then says the list was cut", async () => {
+  const names = (n: number) => Array.from({ length: n }, (_, i) => `Doe${i}`);
+  mock = installMockFetch([
+    { match: "esearch.fcgi", body: esearchJson(["111", "222"]) },
+    { match: "efetch.fcgi", body: efetchXml([{ pmid: "111", authors: names(100) }, { pmid: "222", authors: names(101) }]) },
+  ]);
+  const r = payload(await call("reviewseed_search", { source: "pubmed", query: "asthma" }));
+  assert.equal(r.articles[0].authors.length, 100);
+  assert.equal(r.articles[0].authors[99], "Doe99 J");
+  assert.equal(r.articles[1].authors.length, 101);
+  assert.equal(r.articles[1].authors[100], "et al.");
+  const file = payload(await call("reviewseed_export_records", { format: "ris", records: r.articles }));
+  assert.equal(file.content.match(/^AU {2}- /gm).length, 200);
+  assert.match(file.authorsNote, /: 222\.$/);
 });
 
 // ── Brief records + scope notes by label ────────────────────────────────────
@@ -1208,6 +1225,14 @@ test("mesh vocab_search resolves an entry term to its descriptor via SPARQL", as
 });
 
 // ── Author search ───────────────────────────────────────────────────────────
+
+test("author_search looks for a group in the corporate author field, where PubMed and PMC hold it", async () => {
+  mock = installMockFetch([{ match: "esearch.fcgi", body: esearchJson([]) }]);
+  for (const source of ["pubmed", "pmc"]) {
+    await call("reviewseed_author_search", { source, name: "HOPE Consortium" });
+    assert.ok(decodeURIComponent(mock.calls[mock.calls.length - 1].url).includes('"HOPE Consortium"[cn]'), source);
+  }
+});
 
 test("author_search uses each source's own author syntax", async () => {
   mock = installMockFetch([
