@@ -1,5 +1,6 @@
 import { DOMParser } from "@xmldom/xmldom";
 import { buildUnmatched, cleanDoi, withUnmatched, type LookupResult } from "./lookup.js";
+import { authorField } from "./author-names.js";
 import { createLimiter, paceMs } from "./rate-limit.js";
 import type { AdvField, Article, SearchResult } from "./types.js";
 
@@ -135,10 +136,11 @@ export async function efetchXml(pmids: string[]): Promise<Record<string, Article
       if (list) authorEls = list.getElementsByTagName("Author");
     }
     const authors: string[] = [];
-    for (let j = 0; j < Math.min(authorEls.length, 4); j++) {
+    for (let j = 0; j < authorEls.length; j++) {
       const last = authorEls[j].getElementsByTagName("LastName")[0]?.textContent ?? "";
       const init = authorEls[j].getElementsByTagName("Initials")[0]?.textContent ?? "";
-      const name = [last, init].filter(Boolean).join(" ");
+      const group = authorEls[j].getElementsByTagName("CollectiveName")[0]?.textContent ?? "";
+      const name = [last, init].filter(Boolean).join(" ") || stripTags(group).replace(/\s+/g, " ").trim();
       if (name) authors.push(name);
     }
     const mesh: string[] = [];
@@ -252,7 +254,7 @@ export async function pubmedLookup(text: string): Promise<LookupResult> {
 }
 
 export async function pubmedAuthorSearch(name: string, page: number, pageSize: number): Promise<SearchResult> {
-  return pubmedSearch(`"${name}"[au]`, page, pageSize);
+  return pubmedSearch(`"${name}"[${authorField(name)}]`, page, pageSize);
 }
 
 // Mirrors pubmed.ncbi.nlm.nih.gov/advanced/ — same options, same labels,

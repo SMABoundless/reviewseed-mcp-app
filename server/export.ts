@@ -15,9 +15,11 @@
 //   2. RIS wants CRLF. Covidence and EndNote historically choke on bare LF.
 //   3. BibTeX must brace-protect a title (`{{...}}`) or BibTeX lowercases it,
 //      and backslash-escape the characters TeX treats as syntax.
+//   4. Both want authors as "Last, First"; see author-names.ts.
 //
 // The website's PubMed records omit `src` and `url` (its render layer fills them
 // in) — a documented divergence — so nothing here may assume those exist.
+import { bibtexName, citeName, isEtAl, risName } from "./author-names.js";
 import { libkeyUrl } from "./libkey.js";
 import type { Article, Source } from "./types.js";
 
@@ -51,7 +53,7 @@ function risRecord(rec: ExportRecord, source?: Source): string {
   const type = risType(rec, source);
   const lines: string[] = [risLine("TY", type)];
   if (rec.title) lines.push(risLine("TI", rec.title));
-  for (const a of rec.authors ?? []) lines.push(risLine("AU", a));
+  for (const a of rec.authors ?? []) if (!isEtAl(a)) lines.push(risLine("AU", risName(a, rec.src ?? source)));
   // `journal` holds whatever stands where a journal would: for a whole book
   // that is its publisher (PB). For a chapter it is the book, and T2 is where
   // RIS puts a chapter's book title, as it is where it puts an article's journal.
@@ -106,8 +108,8 @@ export function texEscape(s: string): string {
  * included because surname+year collides constantly in a review-sized set, and a
  * duplicate key makes BibTeX drop a reference silently.
  */
-export function bibtexKey(rec: ExportRecord): string {
-  const surname = (rec.authors?.[0] ?? "").split(/[\s,]+/)[0].replace(/[^A-Za-z]/g, "") || "anon";
+export function bibtexKey(rec: ExportRecord, source?: Source): string {
+  const surname = citeName(rec.authors?.[0] ?? "", rec.src ?? source).family.split(/[\s,]+/)[0].replace(/[^A-Za-z]/g, "") || "anon";
   const year = (rec.year ?? "").replace(/[^0-9]/g, "") || "nd";
   const id = String(rec.pmid ?? "").replace(/[^A-Za-z0-9]/g, "");
   return `${surname.toLowerCase()}${year}${id ? "-" + id : ""}`;
@@ -121,14 +123,14 @@ function bibtexEntry(rec: ExportRecord, source?: Source): string {
   const fields: Array<[string, string]> = [];
   // Double braces keep the title's capitalisation; BibTeX lowercases otherwise.
   if (rec.title) fields.push(["title", `{${texEscape(rec.title)}}`]);
-  if (rec.authors?.length) fields.push(["author", texEscape(rec.authors.join(" and "))]);
+  if (rec.authors?.length) fields.push(["author", rec.authors.map(a => bibtexName(a, rec.src ?? source, texEscape)).join(" and ")]);
   if (rec.journal) fields.push([venue, texEscape(rec.journal)]);
   if (rec.year) fields.push(["year", texEscape(rec.year)]);
   if (rec.doi) fields.push(["doi", texEscape(rec.doi)]);
   if (rec.pmid) fields.push(["note", texEscape(`Accession ${rec.pmid}`)]);
   if (rec.url) fields.push(["url", texEscape(rec.url)]);
   const body = fields.map(([k, v]) => `  ${k} = {${v}}`).join(",\n");
-  return `@${type}{${bibtexKey(rec)},\n${body}\n}`;
+  return `@${type}{${bibtexKey(rec, source)},\n${body}\n}`;
 }
 
 export function toBibtex(records: ExportRecord[], source?: Source): string {

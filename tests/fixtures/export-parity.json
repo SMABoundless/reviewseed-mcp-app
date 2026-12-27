@@ -33,9 +33,14 @@
     "",
     "PubMed Central records (added 2026-12-18) are keyed by PMCID. The accession (AN) is the PMCID",
     "and the database is named PubMed Central, so the pair reads correctly in a reference manager.",
-    "The CSV's LibKey link uses the PMID of the PubMed twin (`pubmedId`), since LibKey takes no PMCID."
+    "The CSV's LibKey link uses the PMID of the PubMed twin (`pubmedId`), since LibKey takes no PMCID.",
+    "",
+    "Authors (2026-12-27): records keep a name as its database writes it (\"Doe J\"), and RIS and BibTeX",
+    "write \"Last, First\". Without the comma BibTeX cites \"Doe J\" as someone whose surname is J. `nameCases`",
+    "pins the rule one name at a time: `ris` and `bibtex` are the written forms, `field` the PubMed field an",
+    "author search needs. Groups stay whole (braced in BibTeX), and an \"et al.\" is never exported as an author."
   ],
-  "version": 1,
+  "version": 2,
   "records": {
     "pubmedFull": {
       "src": "pubmed",
@@ -168,6 +173,29 @@
       "eric": [],
       "pubtypes": [],
       "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12701459/"
+    },
+    "groupAndCut": {
+      "src": "pubmed",
+      "pmid": "30000001",
+      "title": "A trial by a group",
+      "authors": [
+        "van der Berg JA",
+        "Research and Practice Study Group",
+        "et al."
+      ],
+      "journal": "J Test",
+      "year": "2022"
+    },
+    "ericFirstLast": {
+      "src": "eric",
+      "pmid": "EJ1000001",
+      "title": "An article",
+      "authors": [
+        "Sarah Cummings",
+        "Smith, Jane"
+      ],
+      "journal": "J Teach",
+      "year": "2024"
     }
   },
   "risCases": [
@@ -176,7 +204,7 @@
       "records": [
         "pubmedFull"
       ],
-      "expected": "TY  - JOUR\r\nTI  - Mindfulness & burnout: a 50% trial\r\nAU  - Doe J\r\nAU  - Roe A\r\nT2  - J Test\r\nPY  - 2024\r\nAB  - Line one. Line two.\r\nDO  - 10.1/abc\r\nAN  - 31234567\r\nDB  - PubMed\r\nKW  - burnout\r\nKW  - Mindfulness\r\nUR  - https://pubmed.ncbi.nlm.nih.gov/31234567/\r\nER  - \r\n"
+      "expected": "TY  - JOUR\r\nTI  - Mindfulness & burnout: a 50% trial\r\nAU  - Doe, J\r\nAU  - Roe, A\r\nT2  - J Test\r\nPY  - 2024\r\nAB  - Line one. Line two.\r\nDO  - 10.1/abc\r\nAN  - 31234567\r\nDB  - PubMed\r\nKW  - burnout\r\nKW  - Mindfulness\r\nUR  - https://pubmed.ncbi.nlm.nih.gov/31234567/\r\nER  - \r\n"
     },
     {
       "name": "an ERIC ED accession is a report, not a journal article",
@@ -190,14 +218,14 @@
       "records": [
         "trialRegistration"
       ],
-      "expected": "TY  - RPRT\r\nTI  - A registered trial\r\nAU  - Official P\r\nPY  - 2020\r\nAN  - NCT04280705\r\nDB  - ClinicalTrials.gov\r\nUR  - https://clinicaltrials.gov/study/NCT04280705\r\nER  - \r\n"
+      "expected": "TY  - RPRT\r\nTI  - A registered trial\r\nAU  - Official, P\r\nPY  - 2020\r\nAN  - NCT04280705\r\nDB  - ClinicalTrials.gov\r\nUR  - https://clinicaltrials.gov/study/NCT04280705\r\nER  - \r\n"
     },
     {
       "name": "website-shaped record without src or url still exports cleanly",
       "records": [
         "websiteShaped"
       ],
-      "expected": "TY  - JOUR\r\nTI  - No src, no url\r\nAU  - Ng B\r\nT2  - J Two\r\nPY  - 2020\r\nAN  - 29876543\r\nDB  - PubMed\r\nKW  - Asthma\r\nER  - \r\n"
+      "expected": "TY  - JOUR\r\nTI  - No src, no url\r\nAU  - Ng, B\r\nT2  - J Two\r\nPY  - 2020\r\nAN  - 29876543\r\nDB  - PubMed\r\nKW  - Asthma\r\nER  - \r\n"
     },
     {
       "name": "two records are separated by a blank line",
@@ -205,21 +233,21 @@
         "websiteShaped",
         "ericDocument"
       ],
-      "expected": "TY  - JOUR\r\nTI  - No src, no url\r\nAU  - Ng B\r\nT2  - J Two\r\nPY  - 2020\r\nAN  - 29876543\r\nDB  - PubMed\r\nKW  - Asthma\r\nER  - \r\n\r\nTY  - RPRT\r\nTI  - A report, with comma\r\nAU  - Smith, Jane\r\nPY  - 2023\r\nAN  - ED605432\r\nDB  - ERIC\r\nKW  - Distance Education\r\nER  - \r\n"
+      "expected": "TY  - JOUR\r\nTI  - No src, no url\r\nAU  - Ng, B\r\nT2  - J Two\r\nPY  - 2020\r\nAN  - 29876543\r\nDB  - PubMed\r\nKW  - Asthma\r\nER  - \r\n\r\nTY  - RPRT\r\nTI  - A report, with comma\r\nAU  - Smith, Jane\r\nPY  - 2023\r\nAN  - ED605432\r\nDB  - ERIC\r\nKW  - Distance Education\r\nER  - \r\n"
     },
     {
       "name": "a whole book is a BOOK, with its publisher in PB where a journal's T2 would be",
       "records": [
         "pubmedBook"
       ],
-      "expected": "TY  - BOOK\r\nTI  - A Report on Direct Admission\r\nAU  - Leyenaar JK\r\nAU  - Acquilano SC\r\nPB  - Made-up Research Institute (MRI)\r\nPY  - 2025\r\nAB  - Background part.\r\nDO  - 10.25302/abc\r\nAN  - 42866500\r\nDB  - PubMed\r\nUR  - https://pubmed.ncbi.nlm.nih.gov/42866500/\r\nER  - \r\n"
+      "expected": "TY  - BOOK\r\nTI  - A Report on Direct Admission\r\nAU  - Leyenaar, JK\r\nAU  - Acquilano, SC\r\nPB  - Made-up Research Institute (MRI)\r\nPY  - 2025\r\nAB  - Background part.\r\nDO  - 10.25302/abc\r\nAN  - 42866500\r\nDB  - PubMed\r\nUR  - https://pubmed.ncbi.nlm.nih.gov/42866500/\r\nER  - \r\n"
     },
     {
       "name": "a chapter is a CHAP, with its book in T2, also from a website-shaped record",
       "records": [
         "websiteShapedChapter"
       ],
-      "expected": "TY  - CHAP\r\nTI  - A Chapter on One Condition\r\nAU  - Dietz H\r\nT2  - MadeUpReviews\r\nPY  - 2001\r\nAN  - 20301510\r\nDB  - PubMed\r\nKW  - Fibrillin-1\r\nER  - \r\n"
+      "expected": "TY  - CHAP\r\nTI  - A Chapter on One Condition\r\nAU  - Dietz, H\r\nT2  - MadeUpReviews\r\nPY  - 2001\r\nAN  - 20301510\r\nDB  - PubMed\r\nKW  - Fibrillin-1\r\nER  - \r\n"
     },
     {
       "name": "no records yields an empty file, not a stray newline",
@@ -232,7 +260,21 @@
         "pmcWithPubmed",
         "pmcAlone"
       ],
-      "expected": "TY  - JOUR\r\nTI  - Creative data collection in a museum setting.\r\nAU  - Beckett S\r\nAU  - Kudrna L\r\nT2  - BMJ public health\r\nPY  - 2026\r\nAB  - A feasibility study.\r\nDO  - 10.1136/bmjph-2026-005208\r\nAN  - PMC13875383\r\nDB  - PubMed Central\r\nKW  - photovoice\r\nKW  - Diet, Healthy\r\nUR  - https://pmc.ncbi.nlm.nih.gov/articles/PMC13875383/\r\nER  - \r\n\r\nTY  - JOUR\r\nTI  - Exploring Inuit youth experiences through photovoice.\r\nAU  - Doe J\r\nT2  - Paediatrics & Child Health\r\nPY  - 2025\r\nDO  - 10.1093/pch/pxaf116.079\r\nAN  - PMC12701459\r\nDB  - PubMed Central\r\nUR  - https://pmc.ncbi.nlm.nih.gov/articles/PMC12701459/\r\nER  - \r\n"
+      "expected": "TY  - JOUR\r\nTI  - Creative data collection in a museum setting.\r\nAU  - Beckett, S\r\nAU  - Kudrna, L\r\nT2  - BMJ public health\r\nPY  - 2026\r\nAB  - A feasibility study.\r\nDO  - 10.1136/bmjph-2026-005208\r\nAN  - PMC13875383\r\nDB  - PubMed Central\r\nKW  - photovoice\r\nKW  - Diet, Healthy\r\nUR  - https://pmc.ncbi.nlm.nih.gov/articles/PMC13875383/\r\nER  - \r\n\r\nTY  - JOUR\r\nTI  - Exploring Inuit youth experiences through photovoice.\r\nAU  - Doe, J\r\nT2  - Paediatrics & Child Health\r\nPY  - 2025\r\nDO  - 10.1093/pch/pxaf116.079\r\nAN  - PMC12701459\r\nDB  - PubMed Central\r\nUR  - https://pmc.ncbi.nlm.nih.gov/articles/PMC12701459/\r\nER  - \r\n"
+    },
+    {
+      "name": "surnames before initials, a group kept whole, and no author called et al.",
+      "records": [
+        "groupAndCut"
+      ],
+      "expected": "TY  - JOUR\r\nTI  - A trial by a group\r\nAU  - van der Berg, JA\r\nAU  - Research and Practice Study Group\r\nT2  - J Test\r\nPY  - 2022\r\nAN  - 30000001\r\nDB  - PubMed\r\nER  - \r\n"
+    },
+    {
+      "name": "ERIC names written first name first are turned round",
+      "records": [
+        "ericFirstLast"
+      ],
+      "expected": "TY  - JOUR\r\nTI  - An article\r\nAU  - Cummings, Sarah\r\nAU  - Smith, Jane\r\nT2  - J Teach\r\nPY  - 2024\r\nAN  - EJ1000001\r\nDB  - ERIC\r\nER  - \r\n"
     }
   ],
   "bibtexCases": [
@@ -241,7 +283,7 @@
       "records": [
         "pubmedFull"
       ],
-      "expected": "@article{doe2024-31234567,\n  title = {{Mindfulness \\& burnout: a 50\\% trial}},\n  author = {Doe J and Roe A},\n  journal = {J Test},\n  year = {2024},\n  doi = {10.1/abc},\n  note = {Accession 31234567},\n  url = {https://pubmed.ncbi.nlm.nih.gov/31234567/}\n}\n"
+      "expected": "@article{doe2024-31234567,\n  title = {{Mindfulness \\& burnout: a 50\\% trial}},\n  author = {Doe, J and Roe, A},\n  journal = {J Test},\n  year = {2024},\n  doi = {10.1/abc},\n  note = {Accession 31234567},\n  url = {https://pubmed.ncbi.nlm.nih.gov/31234567/}\n}\n"
     },
     {
       "name": "a report becomes a techreport with an institution, not a journal",
@@ -255,14 +297,14 @@
       "records": [
         "pubmedBook"
       ],
-      "expected": "@book{leyenaar2025-42866500,\n  title = {{A Report on Direct Admission}},\n  author = {Leyenaar JK and Acquilano SC},\n  publisher = {Made-up Research Institute (MRI)},\n  year = {2025},\n  doi = {10.25302/abc},\n  note = {Accession 42866500},\n  url = {https://pubmed.ncbi.nlm.nih.gov/42866500/}\n}\n"
+      "expected": "@book{leyenaar2025-42866500,\n  title = {{A Report on Direct Admission}},\n  author = {Leyenaar, JK and Acquilano, SC},\n  publisher = {Made-up Research Institute (MRI)},\n  year = {2025},\n  doi = {10.25302/abc},\n  note = {Accession 42866500},\n  url = {https://pubmed.ncbi.nlm.nih.gov/42866500/}\n}\n"
     },
     {
       "name": "a chapter becomes an incollection with a booktitle",
       "records": [
         "websiteShapedChapter"
       ],
-      "expected": "@incollection{dietz2001-20301510,\n  title = {{A Chapter on One Condition}},\n  author = {Dietz H},\n  booktitle = {MadeUpReviews},\n  year = {2001},\n  note = {Accession 20301510}\n}\n"
+      "expected": "@incollection{dietz2001-20301510,\n  title = {{A Chapter on One Condition}},\n  author = {Dietz, H},\n  booktitle = {MadeUpReviews},\n  year = {2001},\n  note = {Accession 20301510}\n}\n"
     },
     {
       "name": "no records yields an empty file",
@@ -274,7 +316,21 @@
       "records": [
         "pmcAlone"
       ],
-      "expected": "@article{doe2025-PMC12701459,\n  title = {{Exploring Inuit youth experiences through photovoice.}},\n  author = {Doe J},\n  journal = {Paediatrics \\& Child Health},\n  year = {2025},\n  doi = {10.1093/pch/pxaf116.079},\n  note = {Accession PMC12701459},\n  url = {https://pmc.ncbi.nlm.nih.gov/articles/PMC12701459/}\n}\n"
+      "expected": "@article{doe2025-PMC12701459,\n  title = {{Exploring Inuit youth experiences through photovoice.}},\n  author = {Doe, J},\n  journal = {Paediatrics \\& Child Health},\n  year = {2025},\n  doi = {10.1093/pch/pxaf116.079},\n  note = {Accession PMC12701459},\n  url = {https://pmc.ncbi.nlm.nih.gov/articles/PMC12701459/}\n}\n"
+    },
+    {
+      "name": "a group is braced, so its \"and\" does not split it, and a shortened list ends in others",
+      "records": [
+        "groupAndCut"
+      ],
+      "expected": "@article{van2022-30000001,\n  title = {{A trial by a group}},\n  author = {van der Berg, JA and {Research and Practice Study Group} and others},\n  journal = {J Test},\n  year = {2022},\n  note = {Accession 30000001}\n}\n"
+    },
+    {
+      "name": "the key takes the surname, not the first name, of an ERIC author",
+      "records": [
+        "ericFirstLast"
+      ],
+      "expected": "@article{cummings2024-EJ1000001,\n  title = {{An article}},\n  author = {Cummings, Sarah and Smith, Jane},\n  journal = {J Teach},\n  year = {2024},\n  note = {Accession EJ1000001}\n}\n"
     }
   ],
   "csvCases": [
@@ -435,6 +491,202 @@
         "2"
       ],
       "expectedRemoved": []
+    }
+  ],
+  "nameCases": [
+    {
+      "name": "surname and initials",
+      "source": "pubmed",
+      "value": "Pittet LF",
+      "ris": "Pittet, LF",
+      "bibtex": "Pittet, LF",
+      "field": "au"
+    },
+    {
+      "name": "no source reads as PubMed",
+      "value": "Ng B",
+      "ris": "Ng, B",
+      "bibtex": "Ng, B",
+      "field": "au"
+    },
+    {
+      "name": "a surname of two words",
+      "source": "pubmed",
+      "value": "Mohseni Zonoozi AA",
+      "ris": "Mohseni Zonoozi, AA",
+      "bibtex": "Mohseni Zonoozi, AA",
+      "field": "au"
+    },
+    {
+      "name": "five initials",
+      "source": "pubmed",
+      "value": "Silva DPMSM",
+      "ris": "Silva, DPMSM",
+      "bibtex": "Silva, DPMSM",
+      "field": "au"
+    },
+    {
+      "name": "accented initials",
+      "source": "pubmed",
+      "value": "Nagy JÁDB",
+      "ris": "Nagy, JÁDB",
+      "bibtex": "Nagy, JÁDB",
+      "field": "au"
+    },
+    {
+      "name": "hyphenated initials",
+      "source": "pubmed",
+      "value": "Kim J-H",
+      "ris": "Kim, J-H",
+      "bibtex": "Kim, J-H",
+      "field": "au"
+    },
+    {
+      "name": "a suffix after the initials",
+      "source": "pmc",
+      "value": "Jack CR Jr",
+      "ris": "Jack, CR, Jr",
+      "bibtex": "Jack, Jr, CR",
+      "field": "au"
+    },
+    {
+      "name": "a numbered suffix",
+      "source": "pmc",
+      "value": "Martin RCG 2nd",
+      "ris": "Martin, RCG, 2nd",
+      "bibtex": "Martin, 2nd, RCG",
+      "field": "au"
+    },
+    {
+      "name": "a name already in order",
+      "source": "pubmed",
+      "value": "Smith, Jane",
+      "ris": "Smith, Jane",
+      "bibtex": "Smith, Jane",
+      "field": "au"
+    },
+    {
+      "name": "a single name",
+      "source": "pubmed",
+      "value": "Lalima",
+      "ris": "Lalima",
+      "bibtex": "Lalima",
+      "field": "au"
+    },
+    {
+      "name": "a group",
+      "source": "pubmed",
+      "value": "HOPE Consortium",
+      "ris": "HOPE Consortium",
+      "bibtex": "{HOPE Consortium}",
+      "field": "cn"
+    },
+    {
+      "name": "a group ending in capitals",
+      "source": "pubmed",
+      "value": "COVID-19 Study Group UK",
+      "ris": "COVID-19 Study Group UK",
+      "bibtex": "{COVID-19 Study Group UK}",
+      "field": "cn"
+    },
+    {
+      "name": "a group with TeX syntax",
+      "source": "pubmed",
+      "value": "R&D Network",
+      "ris": "R&D Network",
+      "bibtex": "{R\\&D Network}",
+      "field": "cn"
+    },
+    {
+      "name": "last name first",
+      "source": "eric",
+      "value": "Smith, Jane",
+      "ris": "Smith, Jane",
+      "bibtex": "Smith, Jane"
+    },
+    {
+      "name": "first name first",
+      "source": "eric",
+      "value": "Steven W. Hemelt",
+      "ris": "Hemelt, Steven W.",
+      "bibtex": "Hemelt, Steven W."
+    },
+    {
+      "name": "a surname with particles",
+      "source": "eric",
+      "value": "Maria de la Cruz",
+      "ris": "de la Cruz, Maria",
+      "bibtex": "de la Cruz, Maria"
+    },
+    {
+      "name": "a suffix after the surname",
+      "source": "eric",
+      "value": "Ashby W. Pettigrew IV",
+      "ris": "Pettigrew, Ashby W., IV",
+      "bibtex": "Pettigrew, IV, Ashby W."
+    },
+    {
+      "name": "an editor's mark",
+      "source": "eric",
+      "value": "George M. Jacobs Ed.",
+      "ris": "Jacobs, George M.",
+      "bibtex": "Jacobs, George M."
+    },
+    {
+      "name": "letters written as codes",
+      "source": "eric",
+      "value": "Mayra Nu&#x00F1;ez",
+      "ris": "Nuñez, Mayra",
+      "bibtex": "Nuñez, Mayra"
+    },
+    {
+      "name": "an ERIC group",
+      "source": "eric",
+      "value": "APA Task Force on Tenure and Promotion",
+      "ris": "APA Task Force on Tenure and Promotion",
+      "bibtex": "{APA Task Force on Tenure and Promotion}"
+    },
+    {
+      "name": "degrees after a comma",
+      "source": "trials",
+      "value": "Gideon Lack, MD, PhD",
+      "ris": "Lack, Gideon",
+      "bibtex": "Lack, Gideon"
+    },
+    {
+      "name": "a degree with no comma",
+      "source": "trials",
+      "value": "Hediye Karakoç PhD",
+      "ris": "Karakoç, Hediye",
+      "bibtex": "Karakoç, Hediye"
+    },
+    {
+      "name": "a title before the name",
+      "source": "trials",
+      "value": "Dr. Neyssa Marina",
+      "ris": "Marina, Neyssa",
+      "bibtex": "Marina, Neyssa"
+    },
+    {
+      "name": "a job title is not an office",
+      "source": "trials",
+      "value": "Ioannis Vogiatzis, Director",
+      "ris": "Vogiatzis, Ioannis",
+      "bibtex": "Vogiatzis, Ioannis"
+    },
+    {
+      "name": "an office",
+      "source": "trials",
+      "value": "GSK Clinical Trials",
+      "ris": "GSK Clinical Trials",
+      "bibtex": "{GSK Clinical Trials}"
+    },
+    {
+      "name": "a company",
+      "source": "trials",
+      "value": "Centocor, Inc. Clinical Trial",
+      "ris": "Centocor, Inc. Clinical Trial",
+      "bibtex": "{Centocor, Inc. Clinical Trial}"
     }
   ]
 }

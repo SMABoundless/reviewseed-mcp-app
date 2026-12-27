@@ -6,6 +6,7 @@
 // file in the browser from the records already on screen and so needs no
 // server call. The formats themselves live in export.ts, which is shared with
 // the website; this file is MCP-only.
+import { isEtAl } from "./author-names.js";
 import { dedupeRecords, toBibtex, toCsv, toRis, type ExportRecord } from "./export.js";
 import type { Source } from "./types.js";
 
@@ -21,6 +22,8 @@ export interface ExportFile {
   /** Ids dropped as duplicates, so the count can be audited */
   removedIds: string[];
   dedupeNote: string;
+  /** Set when records arrived with shortened author lists, so the file lacks some authors */
+  authorsNote?: string;
 }
 
 const FILE: Record<ExportFormat, { extension: string; mimeType: string }> = {
@@ -37,6 +40,7 @@ export function buildExportFile(format: ExportFormat, records: ExportRecord[], s
   const content = format === "bibtex" ? toBibtex(d.records, source)
     : format === "csv" ? toCsv(d.records, source)
     : toRis(d.records, source);
+  const cut = d.records.filter(r => r.authors?.some(isEtAl)).map(r => r.pmid);
   return {
     format,
     filename: `reviewseed-records.${FILE[format].extension}`,
@@ -46,5 +50,9 @@ export function buildExportFile(format: ExportFormat, records: ExportRecord[], s
     duplicatesRemoved: d.removed,
     removedIds: d.removedIds,
     dedupeNote: d.note,
+    ...(cut.length ? {
+      authorsNote: `The author list is incomplete for ${cut.length} record${cut.length === 1 ? "" : "s"}, which came with a shortened list ending in "et al.": ` +
+        `${cut.slice(0, 10).join(", ")}${cut.length > 10 ? `, and ${cut.length - 10} more` : ""}.`,
+    } : {}),
   };
 }

@@ -75,7 +75,7 @@ test("PMC: a record PMC holds on its own is read from the summary and PMC's XML,
   assert.equal(alone.pmid, "PMC12701459");
   assert.equal(alone.pubmedId, undefined);
   assert.equal(alone.title, "79 Exploring Inuit youth experiences in an urban setting through photovoice.", "markup stripped, spaces squeezed");
-  assert.equal(alone.authors.length, 4, "capped at four, as PubMed records are");
+  assert.equal(alone.authors.length, 5, "every author, as PubMed records have: an export can only hold what the record carries");
   assert.equal(alone.year, "2025");
   assert.equal(alone.journal, "Paediatrics & Child Health");
   assert.equal(alone.abstract, "First part. Second part.", "section titles are left out and paragraphs joined");
@@ -107,8 +107,8 @@ test("PubMed: a MedlineDate (no <Year>) still yields a 4-digit year", () => {
   assert.equal(expected.pubmed["22486677"].year, "1998");
 });
 
-test("PubMed: authors are capped at 4 and duplicate MeSH headings are de-duplicated", () => {
-  assert.equal(expected.pubmed["30567716"].authors.length, 4);
+test("PubMed: every author is kept, and duplicate MeSH headings are de-duplicated", () => {
+  assert.equal(expected.pubmed["30567716"].authors.length, 5);
   assert.deepEqual(expected.pubmed["30567716"].mesh, ["Burnout, Professional", "Humans"]);
 });
 
@@ -130,7 +130,7 @@ test("PubMed: a whole book takes its title from BookTitle and names its publishe
   assert.equal(book.journal, "Patient-Centered Outcomes Research Institute (PCORI)");
   assert.equal(book.year, "2025");
   assert.equal(book.doi, "10.25302/03.2025.IHS.2018C212902IC");
-  assert.equal(book.authors.length, 4);
+  assert.equal(book.authors.length, 5);
   assert.deepEqual(book.mesh, []);
 });
 
@@ -171,4 +171,8 @@ test("Trials: NA phase filtered, phases humanized, condition+intervention MeSH m
   assert.deepEqual(expected.trials.pubtypes, ["INTERVENTIONAL", "Phase 2", "Phase 3"]);
   assert.deepEqual(expected.trials.mesh, ["Asthma", "Lung Diseases", "Budesonide"]);
   assert.equal(expected.trials.ctStatus, "Active, not recruiting");
+});
+
+test("PubMed: an author that is a group is read from CollectiveName, not dropped", () => {
+  assert.ok(Object.values(expected.pubmed).some((r: any) => r.authors.includes("A Study Group")));
 });

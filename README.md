@@ -97,7 +97,7 @@ Claude / Host
 | Tool | Typically called by | Description |
 |---|---|---|
 | `reviewseed_open` | Claude | Opens the UI in the host |
-| `reviewseed_search` | UI or Claude | Search PubMed / PubMed Central / ERIC / ClinicalTrials.gov. A PubMed Central result carries `coverageNote` and `openInPmc`. `detail: "brief"` drops abstracts for roughly a quarter of the size (also on lookup, advanced search and author search) |
+| `reviewseed_search` | UI or Claude | Search PubMed / PubMed Central / ERIC / ClinicalTrials.gov. A PubMed Central result carries `coverageNote` and `openInPmc`. `detail: "brief"` drops abstracts and all but three authors, for roughly a quarter of the size (also on lookup, advanced search and author search) |
 | `reviewseed_lookup` | UI or Claude | Resolve pasted citations to records. Anything that produced no record comes back in `unmatched`: an identifier the source has no record for, or an entry with no identifier it accepts |
 | `reviewseed_snowball` | UI or Claude | Snowball from up to 50 PubMed or PubMed Central records (PMIDs or PMCIDs): the works they cite and the works that cite them, read from OpenAlex, ranked by how many of the seeds each is linked to and returned as ordinary PubMed records. Reports seeds OpenAlex does not hold, seeds whose citing list was cut, and a methods paragraph |
 | `reviewseed_full_text_adds` | UI or Claude | Runs a search in PubMed Central with keywords in full text and in PubMed with keywords in title and abstract, and lists the PubMed Central records the PubMed search misses, a page at a time, with a summary, cautions and a methods paragraph. `keywordsInFullText` chooses which keywords go to full text |
@@ -115,7 +115,7 @@ Claude / Host
 | `reviewseed_hedges` | Claude | Published methodological filters (both Cochrane trial filters, NLM systematic reviews, ERIC/CT.gov limits) with publisher, citation and a `validated` flag — attaches one to a query on request |
 | `reviewseed_protocol` | Claude | The citable record of a strategy — database and platform, query as sent, every term with its provenance, limits, vocabulary editions, searches run — plus a term-yield report. Its output is what `reviewseed_receipt` takes |
 | `reviewseed_receipt` | Claude | Fingerprints a strategy for a review update, and diffs a saved receipt against a fresh one — refusing to compare two *different* searches |
-| `reviewseed_export_records` | Claude | RIS / BibTeX / CSV for a screening tool, deduped with the dropped ids listed, plus PRISMA identified counts and the numbers it can't know |
+| `reviewseed_export_records` | Claude | RIS / BibTeX / CSV for a screening tool, deduped with the dropped ids listed, plus PRISMA identified counts and the numbers it can't know. Pass full records, not brief ones: `authorsNote` lists any that arrived with a shortened author list |
 | `reviewseed_terminology_drift` | Claude | When NLM created each heading, and the earlier heading to use for years before that — a gap in the indexing, not the literature |
 | `reviewseed_crosswalk` | Claude | Candidate ERIC descriptors for MeSH headings, with evidence and tiered confidence. **Candidates, not a mapping** — no official MeSH–ERIC crosswalk exists |
 
@@ -161,6 +161,7 @@ server/
                         query builder, with unbuildable rungs reported rather than dropped
   drift.ts              MeSH dateIntroduced/historyNote -> terminology-gap verdicts. The
                         predicates older docs name (dateCreated, previousIndexing) do NOT exist
+  author-names.ts       "Doe JA" → "Doe, JA" for RIS and BibTeX; groups kept whole (shared with the website)
   export.ts             RIS/BibTeX/CSV for screening tools — CRLF, two-space RIS tags, braced
                         BibTeX titles; dedup by normalised DOI then accession; PRISMA counts
   receipt.ts            fingerprints the reproducible parts of a strategy (not totals, not ids,
@@ -487,6 +488,12 @@ one `reviewseed_export_records` makes, deduplicated by DOI then accession, and t
 a host refuses the download, the panel offers the file's text to copy instead. Only the ticked records on the page
 shown are exported, not the whole result set; a citation lookup ticks everything it found, so a pasted reference
 list can be exported in one click.
+
+Author names are written "Last, First", as RIS and BibTeX ask, from whatever form the database gives: PubMed's
+"Doe JA", ERIC's "Jane Doe", a ClinicalTrials.gov official's "Jane Doe, MD". Groups stay whole. ERIC and
+ClinicalTrials.gov do not mark which part is the surname, so there it is taken to be the last word, which is wrong for
+some names of two surnames. A search result carries up to 100 authors a record; a longer list ends in "et al." and the
+export says so. The CSV keeps names as the database writes them.
 
 ### Folded panels
 
