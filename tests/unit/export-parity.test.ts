@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  csvCell, dedupeRecords, prismaCounts, texEscape, toBibtex, toCsv, toRis,
+  bibtexVerbatim, csvCell, dedupeRecords, prismaCounts, texEscape, toBibtex, toCsv, toRis,
 } from "../../server/export.js";
 import { authorField, bibtexName, risName } from "../../server/author-names.js";
 
@@ -31,6 +31,9 @@ for (const c of fx.cellCases) {
 }
 for (const c of fx.texCases) {
   test(`TeX escape parity: ${c.name}`, () => assert.equal(texEscape(c.value), c.expected));
+}
+for (const c of fx.verbatimCases) {
+  test(`DOI and address parity: ${c.name}`, () => assert.equal(bibtexVerbatim(c.value), c.expected));
 }
 for (const c of fx.nameCases) {
   test(`author name parity: ${c.source ?? "no source"}: ${c.name}`, () => {
