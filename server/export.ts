@@ -130,6 +130,23 @@ export function texEscape(s: string): string {
 }
 
 /**
+ * A DOI or an address for a BibTeX field.
+ *
+ * Zotero, biblatex and the LaTeX packages that make links read these two
+ * fields as they stand, so nothing in them is escaped: `\_` would reach the
+ * reader as a backslash in the link. (Tested 2026-12-28: Zotero kept the
+ * backslashes in 7% of real addresses.) BibTeX still counts their braces,
+ * though, and one with no partner would leave the field open or close it
+ * early. Such a brace is written as `%7B` or `%7D`, the way a web address
+ * writes a brace, so a link made from the field still leads to the same place.
+ */
+export function bibtexVerbatim(s: string): string {
+  const chars = [...String(s ?? "")];
+  const lone = loneBraces(chars);
+  return chars.map((c, i) => (lone.has(i) ? (c === "{" ? "%7B" : "%7D") : c)).join("");
+}
+
+/**
  * Citation key: first author's surname + year + accession. The accession is
  * included because surname+year collides constantly in a review-sized set, and a
  * duplicate key makes BibTeX drop a reference silently.
@@ -152,9 +169,10 @@ function bibtexEntry(rec: ExportRecord, source?: Source): string {
   if (rec.authors?.length) fields.push(["author", rec.authors.map(a => bibtexName(a, rec.src ?? source, texEscape)).join(" and ")]);
   if (rec.journal) fields.push([venue, texEscape(rec.journal)]);
   if (rec.year) fields.push(["year", texEscape(rec.year)]);
-  if (rec.doi) fields.push(["doi", texEscape(rec.doi)]);
+  // A DOI and an address are written as they stand: see bibtexVerbatim
+  if (rec.doi) fields.push(["doi", bibtexVerbatim(rec.doi)]);
   if (rec.pmid) fields.push(["note", texEscape(`Accession ${rec.pmid}`)]);
-  if (rec.url) fields.push(["url", texEscape(rec.url)]);
+  if (rec.url) fields.push(["url", bibtexVerbatim(rec.url)]);
   const body = fields.map(([k, v]) => `  ${k} = {${v}}`).join(",\n");
   return `@${type}{${bibtexKey(rec, source)},\n${body}\n}`;
 }

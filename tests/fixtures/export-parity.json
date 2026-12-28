@@ -13,7 +13,7 @@
     "    a bare `ER  - `. Importers are unforgiving about both.",
     "  - RIS uses CRLF (\\r\\n). Covidence and EndNote historically choke on bare LF.",
     "  - BibTeX titles are double-braced or BibTeX lowercases them, and TeX syntax",
-    "    characters are backslash-escaped.",
+    "    characters are backslash-escaped, except in a DOI or an address (see below).",
     "  - CSV follows RFC 4180: quote on comma/quote/newline, double the quotes.",
     "",
     "One case deliberately omits `src` and `url`: the website's PubMed records don't",
@@ -42,7 +42,12 @@
     "",
     "Braces (2026-12-28): BibTeX counts braces even after a backslash, so a brace with no partner, written",
     "as an escaped brace, leaves its field open or closes it early and the references after it are misread.",
-    "Such a brace is written as \\textbraceleft{} or \\textbraceright{}; paired braces stay escaped braces."
+    "Such a brace is written as \\textbraceleft{} or \\textbraceright{}; paired braces stay escaped braces.",
+    "",
+    "DOIs and addresses (2026-12-28): the BibTeX `doi` and `url` fields are written as they stand. Zotero,",
+    "biblatex and LaTeX's link packages read them literally, so an escaped underscore reached the reader as a",
+    "backslash in the link. A brace with no partner is still a danger there, and is written as %7B or %7D, the",
+    "way a web address writes it. `verbatimCases` pins the rule one value at a time."
   ],
   "version": 2,
   "records": {
@@ -210,6 +215,41 @@
       ],
       "journal": "J Teach",
       "year": "2024"
+    },
+    "pubmedUnderscoreDoi": {
+      "src": "pubmed",
+      "pmid": "31234568",
+      "title": "A chapter in a series",
+      "authors": [
+        "Doe J"
+      ],
+      "journal": "J Test",
+      "year": "2024",
+      "doi": "10.1007/978-981-16-6034-4_13",
+      "url": "https://doi.org/10.1007/978-981-16-6034-4_13"
+    },
+    "ericAddressSymbols": {
+      "src": "eric",
+      "pmid": "EJ1000003",
+      "title": "An article & its address",
+      "authors": [
+        "Smith, Jane"
+      ],
+      "journal": "J Teach",
+      "year": "2024",
+      "url": "http://example.org/~lee/a_b.php?x=1&y=2%20z#s3"
+    },
+    "ericLoneBraceDoi": {
+      "src": "eric",
+      "pmid": "EJ1000004",
+      "title": "An article",
+      "authors": [
+        "Smith, Jane"
+      ],
+      "journal": "J Teach",
+      "year": "2024",
+      "doi": "10.1000/a{b_c",
+      "url": "https://doi.org/10.1000/a{b_c"
     }
   },
   "risCases": [
@@ -353,6 +393,22 @@
         "ericFirstLast"
       ],
       "expected": "@article{smith2024-EJ1000002,\n  title = {{What the evidence \\textbraceleft{}Ministry, 2004) shows}},\n  author = {Smith, Jane},\n  journal = {J Teach},\n  year = {2024},\n  note = {Accession EJ1000002}\n}\n\n@article{cummings2024-EJ1000001,\n  title = {{An article}},\n  author = {Cummings, Sarah and Smith, Jane},\n  journal = {J Teach},\n  year = {2024},\n  note = {Accession EJ1000001}\n}\n"
+    },
+    {
+      "name": "a DOI and an address are written as they stand, the other fields escaped",
+      "records": [
+        "pubmedUnderscoreDoi",
+        "ericAddressSymbols"
+      ],
+      "expected": "@article{doe2024-31234568,\n  title = {{A chapter in a series}},\n  author = {Doe, J},\n  journal = {J Test},\n  year = {2024},\n  doi = {10.1007/978-981-16-6034-4_13},\n  note = {Accession 31234568},\n  url = {https://doi.org/10.1007/978-981-16-6034-4_13}\n}\n\n@article{smith2024-EJ1000003,\n  title = {{An article \\& its address}},\n  author = {Smith, Jane},\n  journal = {J Teach},\n  year = {2024},\n  note = {Accession EJ1000003},\n  url = {http://example.org/~lee/a_b.php?x=1&y=2%20z#s3}\n}\n"
+    },
+    {
+      "name": "a brace with no partner in a DOI does not swallow the reference after it",
+      "records": [
+        "ericLoneBraceDoi",
+        "ericFirstLast"
+      ],
+      "expected": "@article{smith2024-EJ1000004,\n  title = {{An article}},\n  author = {Smith, Jane},\n  journal = {J Teach},\n  year = {2024},\n  doi = {10.1000/a%7Bb_c},\n  note = {Accession EJ1000004},\n  url = {https://doi.org/10.1000/a%7Bb_c}\n}\n\n@article{cummings2024-EJ1000001,\n  title = {{An article}},\n  author = {Cummings, Sarah and Smith, Jane},\n  journal = {J Teach},\n  year = {2024},\n  note = {Accession EJ1000001}\n}\n"
     }
   ],
   "csvCases": [
@@ -454,6 +510,43 @@
       "name": "paired braces stay escaped braces beside a lone one",
       "value": "{a {b} c",
       "expected": "\\textbraceleft{}a \\{b\\} c"
+    }
+  ],
+  "verbatimCases": [
+    {
+      "name": "an underscore in a DOI stays as it is",
+      "value": "10.1007/978-981-16-6034-4_13",
+      "expected": "10.1007/978-981-16-6034-4_13"
+    },
+    {
+      "name": "the symbols of a web address stay as they are",
+      "value": "http://example.org/~lee/a_b.php?x=1&y=2%20z#s3",
+      "expected": "http://example.org/~lee/a_b.php?x=1&y=2%20z#s3"
+    },
+    {
+      "name": "angle brackets in an old DOI stay",
+      "value": "10.1002/(SICI)1097-4571(199009)41:6<391::AID-ASI1>3.0.CO;2-9",
+      "expected": "10.1002/(SICI)1097-4571(199009)41:6<391::AID-ASI1>3.0.CO;2-9"
+    },
+    {
+      "name": "a backslash stays a backslash",
+      "value": "10.1000/a\\b",
+      "expected": "10.1000/a\\b"
+    },
+    {
+      "name": "paired braces stay",
+      "value": "10.1000/a{b}c",
+      "expected": "10.1000/a{b}c"
+    },
+    {
+      "name": "an opening brace with no partner is written as a web address writes it",
+      "value": "10.1000/a{b",
+      "expected": "10.1000/a%7Bb"
+    },
+    {
+      "name": "a closing brace before an opening one: neither has a partner",
+      "value": "10.1000/a}b{c",
+      "expected": "10.1000/a%7Db%7Bc"
     }
   ],
   "dedupeCases": [
