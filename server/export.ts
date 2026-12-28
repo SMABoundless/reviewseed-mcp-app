@@ -91,16 +91,42 @@ export function toRis(records: ExportRecord[], source?: Source): string {
  * rule below re-escapes them into `\textbackslash\{\}`. Backslashes are therefore
  * parked on a sentinel that contains no TeX-special characters, and restored
  * last. A fixture covers it; the first version of this function got it wrong.
+ *
+ * A brace with no partner is the other trap. BibTeX counts braces even after a
+ * backslash, so `\{` on its own leaves the field open and `\}` closes it early,
+ * and the rest of the file is misread. Such a brace is parked on a sentinel as
+ * well and written as `\textbraceleft{}` or `\textbraceright{}`; paired braces
+ * stay `\{` and `\}`.
  */
 const TEX_BACKSLASH_SENTINEL = "\u0000TEXBS\u0000";
+const TEX_LONE_OPEN_SENTINEL = "\u0000TEXLB\u0000";
+const TEX_LONE_CLOSE_SENTINEL = "\u0000TEXRB\u0000";
+
+/** The positions of the braces in `chars` that have no partner. */
+function loneBraces(chars: string[]): Set<number> {
+  const lone = new Set<number>();
+  const open: number[] = [];
+  chars.forEach((c, i) => {
+    if (c === "{") open.push(i);
+    else if (c === "}" && open.pop() === undefined) lone.add(i);
+  });
+  for (const i of open) lone.add(i);
+  return lone;
+}
 
 export function texEscape(s: string): string {
-  return String(s ?? "")
+  const chars = [...String(s ?? "")];
+  const lone = loneBraces(chars);
+  return chars
+    .map((c, i) => (lone.has(i) ? (c === "{" ? TEX_LONE_OPEN_SENTINEL : TEX_LONE_CLOSE_SENTINEL) : c))
+    .join("")
     .replace(/\\/g, TEX_BACKSLASH_SENTINEL)
     .replace(/([&%$#_{}])/g, "\\$1")
     .replace(/~/g, "\\textasciitilde{}")
     .replace(/\^/g, "\\textasciicircum{}")
-    .split(TEX_BACKSLASH_SENTINEL).join("\\textbackslash{}");
+    .split(TEX_BACKSLASH_SENTINEL).join("\\textbackslash{}")
+    .split(TEX_LONE_OPEN_SENTINEL).join("\\textbraceleft{}")
+    .split(TEX_LONE_CLOSE_SENTINEL).join("\\textbraceright{}");
 }
 
 /**

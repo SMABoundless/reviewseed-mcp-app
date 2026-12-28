@@ -38,7 +38,11 @@
     "Authors (2026-12-27): records keep a name as its database writes it (\"Doe J\"), and RIS and BibTeX",
     "write \"Last, First\". Without the comma BibTeX cites \"Doe J\" as someone whose surname is J. `nameCases`",
     "pins the rule one name at a time: `ris` and `bibtex` are the written forms, `field` the PubMed field an",
-    "author search needs. Groups stay whole (braced in BibTeX), and an \"et al.\" is never exported as an author."
+    "author search needs. Groups stay whole (braced in BibTeX), and an \"et al.\" is never exported as an author.",
+    "",
+    "Braces (2026-12-28): BibTeX counts braces even after a backslash, so a brace with no partner, written",
+    "as an escaped brace, leaves its field open or closes it early and the references after it are misread.",
+    "Such a brace is written as \\textbraceleft{} or \\textbraceright{}; paired braces stay escaped braces."
   ],
   "version": 2,
   "records": {
@@ -196,6 +200,16 @@
       ],
       "journal": "J Teach",
       "year": "2024"
+    },
+    "ericLoneBrace": {
+      "src": "eric",
+      "pmid": "EJ1000002",
+      "title": "What the evidence {Ministry, 2004) shows",
+      "authors": [
+        "Smith, Jane"
+      ],
+      "journal": "J Teach",
+      "year": "2024"
     }
   },
   "risCases": [
@@ -331,6 +345,14 @@
         "ericFirstLast"
       ],
       "expected": "@article{cummings2024-EJ1000001,\n  title = {{An article}},\n  author = {Cummings, Sarah and Smith, Jane},\n  journal = {J Teach},\n  year = {2024},\n  note = {Accession EJ1000001}\n}\n"
+    },
+    {
+      "name": "a brace with no partner in a title does not swallow the reference after it",
+      "records": [
+        "ericLoneBrace",
+        "ericFirstLast"
+      ],
+      "expected": "@article{smith2024-EJ1000002,\n  title = {{What the evidence \\textbraceleft{}Ministry, 2004) shows}},\n  author = {Smith, Jane},\n  journal = {J Teach},\n  year = {2024},\n  note = {Accession EJ1000002}\n}\n\n@article{cummings2024-EJ1000001,\n  title = {{An article}},\n  author = {Cummings, Sarah and Smith, Jane},\n  journal = {J Teach},\n  year = {2024},\n  note = {Accession EJ1000001}\n}\n"
     }
   ],
   "csvCases": [
@@ -412,6 +434,26 @@
       "name": "tilde and caret",
       "value": "a~b^c",
       "expected": "a\\textasciitilde{}b\\textasciicircum{}c"
+    },
+    {
+      "name": "an opening brace with no partner becomes a command, so the field still closes",
+      "value": "evidence {Ministry, 2004) shows",
+      "expected": "evidence \\textbraceleft{}Ministry, 2004) shows"
+    },
+    {
+      "name": "a closing brace with no partner becomes a command, so the field does not close early",
+      "value": "a } b",
+      "expected": "a \\textbraceright{} b"
+    },
+    {
+      "name": "braces in the wrong order are both lone",
+      "value": "a } b { c",
+      "expected": "a \\textbraceright{} b \\textbraceleft{} c"
+    },
+    {
+      "name": "paired braces stay escaped braces beside a lone one",
+      "value": "{a {b} c",
+      "expected": "\\textbraceleft{}a \\{b\\} c"
     }
   ],
   "dedupeCases": [
