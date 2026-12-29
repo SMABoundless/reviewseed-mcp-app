@@ -47,7 +47,11 @@
     "DOIs and addresses (2026-12-28): the BibTeX `doi` and `url` fields are written as they stand. Zotero,",
     "biblatex and LaTeX's link packages read them literally, so an escaped underscore reached the reader as a",
     "backslash in the link. A brace with no partner is still a danger there, and is written as %7B or %7D, the",
-    "way a web address writes it. `verbatimCases` pins the rule one value at a time."
+    "way a web address writes it. `verbatimCases` pins the rule one value at a time.",
+    "",
+    "Keys (2026-12-28): no two entries in a file share a key, whatever its case: BibTeX takes \"Lee2020\" and",
+    "\"lee2020\" for one key and drops the second entry. The accession keeps searched records apart; a record",
+    "built by hand may have none, so a key that is taken gets a, b, c… after it. A year may arrive as a number."
   ],
   "version": 2,
   "records": {
@@ -250,6 +254,66 @@
       "year": "2024",
       "doi": "10.1000/a{b_c",
       "url": "https://doi.org/10.1000/a{b_c"
+    },
+    "handBuiltOne": {
+      "src": "pubmed",
+      "title": "A first article",
+      "authors": [
+        "Lee A"
+      ],
+      "journal": "J Hand",
+      "year": "2020",
+      "doi": "10.1000/one"
+    },
+    "handBuiltTwo": {
+      "src": "pubmed",
+      "title": "A second article",
+      "authors": [
+        "Lee A",
+        "Park B"
+      ],
+      "journal": "J Hand",
+      "year": "2020",
+      "doi": "10.1000/two"
+    },
+    "handBuiltThree": {
+      "src": "pubmed",
+      "title": "A third article",
+      "authors": [
+        "Lee A"
+      ],
+      "journal": "J Hand",
+      "year": "2020"
+    },
+    "pmcUpperCase": {
+      "src": "pmc",
+      "pmid": "PMC7000001",
+      "title": "An article",
+      "authors": [
+        "Lee A"
+      ],
+      "journal": "J Case",
+      "year": "2020"
+    },
+    "pmcLowerCase": {
+      "src": "pmc",
+      "pmid": "pmc7000001",
+      "title": "Another article",
+      "authors": [
+        "Lee A"
+      ],
+      "journal": "J Case",
+      "year": "2020"
+    },
+    "pubmedNumberYear": {
+      "src": "pubmed",
+      "pmid": "30000009",
+      "title": "An article",
+      "authors": [
+        "Lee A"
+      ],
+      "journal": "J Num",
+      "year": 2020
     }
   },
   "risCases": [
@@ -329,6 +393,13 @@
         "ericFirstLast"
       ],
       "expected": "TY  - JOUR\r\nTI  - An article\r\nAU  - Cummings, Sarah\r\nAU  - Smith, Jane\r\nT2  - J Teach\r\nPY  - 2024\r\nAN  - EJ1000001\r\nDB  - ERIC\r\nER  - \r\n"
+    },
+    {
+      "name": "a year given as a number is written like any other year",
+      "records": [
+        "pubmedNumberYear"
+      ],
+      "expected": "TY  - JOUR\r\nTI  - An article\r\nAU  - Lee, A\r\nT2  - J Num\r\nPY  - 2020\r\nAN  - 30000009\r\nDB  - PubMed\r\nER  - \r\n"
     }
   ],
   "bibtexCases": [
@@ -409,6 +480,38 @@
         "ericFirstLast"
       ],
       "expected": "@article{smith2024-EJ1000004,\n  title = {{An article}},\n  author = {Smith, Jane},\n  journal = {J Teach},\n  year = {2024},\n  doi = {10.1000/a%7Bb_c},\n  note = {Accession EJ1000004},\n  url = {https://doi.org/10.1000/a%7Bb_c}\n}\n\n@article{cummings2024-EJ1000001,\n  title = {{An article}},\n  author = {Cummings, Sarah and Smith, Jane},\n  journal = {J Teach},\n  year = {2024},\n  note = {Accession EJ1000001}\n}\n"
+    },
+    {
+      "name": "records with no accession and the same first author and year get keys of their own",
+      "records": [
+        "handBuiltOne",
+        "handBuiltTwo",
+        "handBuiltThree"
+      ],
+      "expected": "@article{lee2020,\n  title = {{A first article}},\n  author = {Lee, A},\n  journal = {J Hand},\n  year = {2020},\n  doi = {10.1000/one}\n}\n\n@article{lee2020a,\n  title = {{A second article}},\n  author = {Lee, A and Park, B},\n  journal = {J Hand},\n  year = {2020},\n  doi = {10.1000/two}\n}\n\n@article{lee2020b,\n  title = {{A third article}},\n  author = {Lee, A},\n  journal = {J Hand},\n  year = {2020}\n}\n"
+    },
+    {
+      "name": "the same record twice keeps both entries, the second under its own key",
+      "records": [
+        "pubmedUnderscoreDoi",
+        "pubmedUnderscoreDoi"
+      ],
+      "expected": "@article{doe2024-31234568,\n  title = {{A chapter in a series}},\n  author = {Doe, J},\n  journal = {J Test},\n  year = {2024},\n  doi = {10.1007/978-981-16-6034-4_13},\n  note = {Accession 31234568},\n  url = {https://doi.org/10.1007/978-981-16-6034-4_13}\n}\n\n@article{doe2024-31234568a,\n  title = {{A chapter in a series}},\n  author = {Doe, J},\n  journal = {J Test},\n  year = {2024},\n  doi = {10.1007/978-981-16-6034-4_13},\n  note = {Accession 31234568},\n  url = {https://doi.org/10.1007/978-981-16-6034-4_13}\n}\n"
+    },
+    {
+      "name": "accessions that differ only in case get keys BibTeX can tell apart",
+      "records": [
+        "pmcUpperCase",
+        "pmcLowerCase"
+      ],
+      "expected": "@article{lee2020-PMC7000001,\n  title = {{An article}},\n  author = {Lee, A},\n  journal = {J Case},\n  year = {2020},\n  note = {Accession PMC7000001}\n}\n\n@article{lee2020-pmc7000001a,\n  title = {{Another article}},\n  author = {Lee, A},\n  journal = {J Case},\n  year = {2020},\n  note = {Accession pmc7000001}\n}\n"
+    },
+    {
+      "name": "a year given as a number is written like any other year",
+      "records": [
+        "pubmedNumberYear"
+      ],
+      "expected": "@article{lee2020-30000009,\n  title = {{An article}},\n  author = {Lee, A},\n  journal = {J Num},\n  year = {2020},\n  note = {Accession 30000009}\n}\n"
     }
   ],
   "csvCases": [
@@ -446,6 +549,13 @@
         "pmcAlone"
       ],
       "expected": "id,type,title,authors,journal,year,doi,keywords,url,libkey\r\nPMC13875383,JOUR,Creative data collection in a museum setting.,Beckett S; Kudrna L,BMJ public health,2026,10.1136/bmjph-2026-005208,\"photovoice; Diet, Healthy\",https://pmc.ncbi.nlm.nih.gov/articles/PMC13875383/,https://libkey.io/43201880\r\nPMC12701459,JOUR,Exploring Inuit youth experiences through photovoice.,Doe J,Paediatrics & Child Health,2025,10.1093/pch/pxaf116.079,,https://pmc.ncbi.nlm.nih.gov/articles/PMC12701459/,https://libkey.io/10.1093/pch/pxaf116.079\r\n"
+    },
+    {
+      "name": "a year given as a number is written like any other year",
+      "records": [
+        "pubmedNumberYear"
+      ],
+      "expected": "id,type,title,authors,journal,year,doi,keywords,url,libkey\r\n30000009,JOUR,An article,Lee A,J Num,2020,,,,https://libkey.io/30000009\r\n"
     }
   ],
   "cellCases": [

@@ -150,15 +150,49 @@ export function bibtexVerbatim(s: string): string {
  * Citation key: first author's surname + year + accession. The accession is
  * included because surname+year collides constantly in a review-sized set, and a
  * duplicate key makes BibTeX drop a reference silently.
+ *
+ * A record built by hand may give its year as a number, so the year is read
+ * as text whatever it is.
  */
 export function bibtexKey(rec: ExportRecord, source?: Source): string {
   const surname = citeName(rec.authors?.[0] ?? "", rec.src ?? source).family.split(/[\s,]+/)[0].replace(/[^A-Za-z]/g, "") || "anon";
-  const year = (rec.year ?? "").replace(/[^0-9]/g, "") || "nd";
+  const year = String(rec.year ?? "").replace(/[^0-9]/g, "") || "nd";
   const id = String(rec.pmid ?? "").replace(/[^A-Za-z0-9]/g, "");
   return `${surname.toLowerCase()}${year}${id ? "-" + id : ""}`;
 }
 
-function bibtexEntry(rec: ExportRecord, source?: Source): string {
+/** a, b, … z, aa, ab, … */
+function keySuffix(n: number): string {
+  let s = "";
+  let i = n;
+  do {
+    s = String.fromCharCode(97 + (i % 26)) + s;
+    i = Math.floor(i / 26) - 1;
+  } while (i >= 0);
+  return s;
+}
+
+/**
+ * A key for each record, no two the same whatever their case: BibTeX does not
+ * tell "lee2020-PMC1" from "lee2020-pmc1", and drops the second of a pair. A
+ * record whose key is taken gets a, b, c… after it.
+ *
+ * The accession keeps the keys of searched records apart. This is for the
+ * records it cannot: ones built by hand with no accession, the same record
+ * twice when deduplication is turned off, accessions that differ only in case.
+ */
+export function bibtexKeys(records: ExportRecord[], source?: Source): string[] {
+  const used = new Set<string>();
+  return records.map(rec => {
+    const base = bibtexKey(rec, source);
+    let key = base;
+    for (let n = 0; used.has(key.toLowerCase()); n++) key = `${base}${keySuffix(n)}`;
+    used.add(key.toLowerCase());
+    return key;
+  });
+}
+
+function bibtexEntry(rec: ExportRecord, source: Source | undefined, key: string): string {
   const ris = risType(rec, source);
   const type = ris === "RPRT" ? "techreport" : ris === "BOOK" ? "book" : ris === "CHAP" ? "incollection" : "article";
   // What `journal` holds differs by type, and so does the BibTeX field for it
@@ -174,12 +208,13 @@ function bibtexEntry(rec: ExportRecord, source?: Source): string {
   if (rec.pmid) fields.push(["note", texEscape(`Accession ${rec.pmid}`)]);
   if (rec.url) fields.push(["url", bibtexVerbatim(rec.url)]);
   const body = fields.map(([k, v]) => `  ${k} = {${v}}`).join(",\n");
-  return `@${type}{${bibtexKey(rec, source)},\n${body}\n}`;
+  return `@${type}{${key},\n${body}\n}`;
 }
 
 export function toBibtex(records: ExportRecord[], source?: Source): string {
   if (!records.length) return "";
-  return records.map(r => bibtexEntry(r, source)).join("\n\n") + "\n";
+  const keys = bibtexKeys(records, source);
+  return records.map((r, i) => bibtexEntry(r, source, keys[i])).join("\n\n") + "\n";
 }
 
 // ── CSV ──────────────────────────────────────────────────────────────────────

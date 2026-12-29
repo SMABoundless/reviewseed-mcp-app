@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  bibtexVerbatim, csvCell, dedupeRecords, prismaCounts, texEscape, toBibtex, toCsv, toRis,
+  bibtexKeys, bibtexVerbatim, csvCell, dedupeRecords, prismaCounts, texEscape, toBibtex, toCsv, toRis,
 } from "../../server/export.js";
 import { authorField, bibtexName, risName } from "../../server/author-names.js";
 
@@ -82,6 +82,26 @@ test("BibTeX keys are unique across a realistic set", () => {
   const keys = toBibtex(pick(["pubmedFull", "websiteShaped", "ericDocument", "trialRegistration"]))
     .match(/@\w+\{([^,]+),/g) ?? [];
   assert.equal(new Set(keys).size, keys.length, "a duplicate key makes BibTeX drop a reference silently");
+});
+
+test("no two BibTeX keys in a file are the same, whatever their case", () => {
+  const lee = { pmid: "", authors: ["Lee A"], year: "2020" };
+  // BibTeX reads "lee2020-PMC1" and "lee2020-pmc1" as one key and drops the second entry
+  assert.deepEqual(bibtexKeys([lee, lee, { ...lee, pmid: "PMC1" }, { ...lee, pmid: "pmc1" }, { ...lee, pmid: "PMC 1" }]),
+    ["lee2020", "lee2020a", "lee2020-PMC1", "lee2020-pmc1a", "lee2020-PMC1b"]);
+  // A key made by adding a letter can itself be taken
+  assert.deepEqual(bibtexKeys([{ ...lee, pmid: "1" }, { ...lee, pmid: "1a" }, { ...lee, pmid: "1" }]), ["lee2020-1", "lee2020-1a", "lee2020-1b"]);
+  const many = bibtexKeys(Array.from({ length: 30 }, () => lee));
+  assert.deepEqual([many[0], many[1], many[26], many[27], many[29]], ["lee2020", "lee2020a", "lee2020z", "lee2020aa", "lee2020ac"]);
+  assert.equal(new Set(many).size, many.length);
+  // The fallback database decides how a name is read, as it does for a single key
+  assert.deepEqual(bibtexKeys([{ pmid: "EJ1", authors: ["Smith, Jane"], year: "2024" }], "eric"), ["smith2024-EJ1"]);
+});
+
+test("a year given as a number does not stop a BibTeX export", () => {
+  const bib = toBibtex([{ pmid: "30000009", authors: ["Lee A"], year: 2020 as unknown as string }]);
+  assert.match(bib, /^@article\{lee2020-30000009,\n/);
+  assert.ok(bib.includes("  year = {2020}"));
 });
 
 // ── PRISMA counts ────────────────────────────────────────────────────────────
