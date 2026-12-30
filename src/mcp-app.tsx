@@ -24,7 +24,7 @@ import { copyText } from "./copy.js";
 import { foldKey, recallFold, rememberFold, startsOpen } from "./fold-state.js";
 import { NO_RESULTS, summarize, type PanelSummary } from "./fold-summary.js";
 
-const mcpApp = new App({ name: "ReviewSeed", version: "2.0.0-beta.4" });
+const mcpApp = new App({ name: "ReviewSeed", version: "2.0.0-beta.5" });
 
 // ── Theme — ported verbatim from the website's T.light / T.dark ───────────────
 interface Theme {
