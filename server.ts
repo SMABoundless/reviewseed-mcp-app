@@ -42,6 +42,7 @@ import { buildBooleanQuery, buildFrameworkQuery, FRAMEWORKS, isFullyWrapped, mat
 import { fullTextCautions, fullTextFields, fullTextMethods, fullTextSummary, type FullTextFacts } from "./server/full-text.js";
 import { compareFullText, fullTextPage, HistoryExpired, type FullTextComparison } from "./server/full-text-run.js";
 import type { Article, Source } from "./server/types.js";
+import { Questions } from "./server/upstream.js";
 import { viewSettings, withViewSettings } from "./server/view-settings.js";
 import { INSTRUCTIONS } from "./server/instructions.js";
 
@@ -250,7 +251,7 @@ export function createServer(): McpServer {
     "reviewseed_lookup",
     {
       title: "Look up ReviewSeed citations",
-      description: "Look up records by pasted text containing PMIDs/DOIs (PubMed), PMCIDs/PMIDs/DOIs (PubMed Central: an article it does not hold is reported as not found), EJ/ED accession numbers (ERIC), or NCT ids (ClinicalTrials.gov); title text is a best-effort fallback for all four. When part of the list produced no record, the result carries `unmatched` — each entry is either `not-found` (an identifier the source has no record for) or `unrecognised` (no identifier this source accepts, and no title match) — plus `unmatchedSummary`. Pass those on: a reference list that silently comes back short is the failure this guards against. Renders as an interactive result picker when the UI is available.",
+      description: "Look up records by pasted text containing PMIDs/DOIs (PubMed), PMCIDs/PMIDs/DOIs (PubMed Central: an article it does not hold is reported as not found), EJ/ED accession numbers (ERIC), or NCT ids (ClinicalTrials.gov); title text is a best-effort fallback for all four. When part of the list produced no record, the result carries `unmatched` — each entry is `not-found` (an identifier the source has no record for), `unrecognised` (no identifier this source accepts, and no title match), or `unchecked` (the request for it failed, which says nothing about whether the record exists: look it up again) — plus `unmatchedSummary`. Pass those on: a reference list that silently comes back short is the failure this guards against. Renders as an interactive result picker when the UI is available.",
       inputSchema: z.object({
         source: sourceEnum,
         text: z.string().describe("Pasted reference list"),
@@ -514,13 +515,13 @@ export function createServer(): McpServer {
       // where the same two queries run one after another mostly didn't. Each
       // variant still gets its own try/catch so one transient failure can't
       // blank out the others.
-      const results: Array<{ label: string; query: string; total: number; error?: string; ids: string[] }> = [];
+      const results: Array<{ label: string; query: string; total: number | null; error?: string; ids: string[] }> = [];
       for (const q of queries) {
         try {
           const r = await runSearch(source, q.query, 1, sampleSize);
-          results.push({ label: q.label, query: q.query, total: r.total, error: r.error, ids: r.articles.map(a => a.pmid) });
+          results.push({ label: q.label, query: q.query, total: r.error ? null : r.total, error: r.error, ids: r.articles.map(a => a.pmid) });
         } catch (e) {
-          results.push({ label: q.label, query: q.query, total: 0, error: e instanceof Error ? e.message : String(e), ids: [] });
+          results.push({ label: q.label, query: q.query, total: null, error: e instanceof Error ? e.message : String(e), ids: [] });
         }
       }
       const idSets = results.map(r => new Set(r.ids));
@@ -643,19 +644,24 @@ export function createServer(): McpServer {
     async ({ headings, coverageFrom }) => {
       try {
         const inputs = [];
+        const nlm = new Questions();
         // Sequential: NLM's SPARQL endpoint is the service that degraded on
         // 2026-07-29, and a burst is what a report should never send it.
         for (const h of headings) {
-          let id = h.id;
-          if (!id) {
-            const rows = await meshVocabSearch(h.label);
-            id = rows.find(r => r.label.toLowerCase() === h.label.toLowerCase())?.id ?? rows[0]?.id;
-          }
-          if (!id) { inputs.push({ label: h.label, dateIntroduced: null, historyNote: null }); continue; }
-          const hist = await meshHistory(id);
-          inputs.push({ label: h.label, ...hist });
+          const hist = await nlm.ask([h.label], async () => {
+            let id = h.id;
+            if (!id) {
+              const rows = await meshVocabSearch(h.label);
+              id = rows.find(r => r.label.toLowerCase() === h.label.toLowerCase())?.id ?? rows[0]?.id;
+            }
+            return id ? meshHistory(id) : { dateIntroduced: null, historyNote: null };
+          });
+          inputs.push({ label: h.label, ...(hist ?? { lookupFailed: true }) });
         }
-        return textResult(buildDriftReport(inputs, coverageFrom));
+        return textResult({
+          ...buildDriftReport(inputs, coverageFrom),
+          ...(nlm.failure ? { lookupError: nlm.failure } : {}),
+        });
       } catch (e) { return errorResult(e); }
     },
   );
@@ -906,19 +912,21 @@ export function createServer(): McpServer {
       try {
         const cells: Record<string, number | null> = {};
         const zeros: string[] = [];
-        let searches = 0, failed = 0;
+        let searches = 0, failed = 0, failure = "";
         // Sequential: concurrent bursts against NCBI measurably increase 429s.
         for (let i = 0; i < concepts.length; i++) {
           for (let j = i; j < concepts.length; j++) {
             const q = matrixCellQuery(source, concepts[i], concepts[j], kwFields);
             try {
               const r = await runSearch(source, q, 1, 1);
+              if (r.error) throw new Error(r.error);
               cells[`${i}:${j}`] = r.total;
               cells[`${j}:${i}`] = r.total;
               searches++;
               if (i !== j && r.total === 0) zeros.push(`${concepts[i].label} × ${concepts[j].label}`);
-            } catch {
+            } catch (e) {
               cells[`${i}:${j}`] = null; cells[`${j}:${i}`] = null; failed++;
+              failure ||= e instanceof Error ? e.message : String(e);
             }
           }
         }
@@ -929,7 +937,8 @@ export function createServer(): McpServer {
           searchesRun: searches,
           failed,
           note: "Cells count records matching BOTH concepts. Read the zeros: each is either a genuine gap in " +
-                "the literature or a vocabulary mismatch. Only the upper triangle was queried; the grid is symmetric.",
+                "the literature or a vocabulary mismatch. Only the upper triangle was queried; the grid is symmetric." +
+                (failed ? ` ${failed} of ${searches + failed} searches failed (${failure}); their cells are null, which is not a zero. Run the map again to fill them.` : ""),
         }));
       } catch (e) { return errorResult(e); }
     },
@@ -970,13 +979,20 @@ export function createServer(): McpServer {
           const restricted = restrictToIds(source, q, seedIds);
           if (!restricted) return [];
           const r = await runSearch(source, restricted, 1, Math.min(seedIds.length, 50));
+          // Read as an empty result, a failed search would report every seed as missed
+          if (r.error) throw new Error(r.error);
           // A PubMed Central seed may be given as a PMCID or as a PMID; a
           // record answers to both.
           const found = new Set(r.articles.flatMap(a => [a.pmid.toUpperCase(), ...(a.pubmedId ? [a.pubmedId] : [])]));
           return seedIds.filter(id => found.has(id.trim().toUpperCase()));
         };
 
-        const hits = await retrieved(query);
+        let hits: string[];
+        try {
+          hits = await retrieved(query);
+        } catch (e) {
+          throw new Error(`The recall check could not run, so this says nothing about the query: ${e instanceof Error ? e.message : String(e)}`);
+        }
         const missed = seedIds.filter(id => !hits.includes(id));
         const base = {
           query,
@@ -1010,7 +1026,16 @@ export function createServer(): McpServer {
           ? buildFrameworkQuery(framework.key, framework.buckets, pool, kwFields, source)
           : buildBooleanQuery(pool, kwFields, {}, source);
         const sameAsQuery = flat(rebuilt) === flat(query);
-        const baselineHits = sameAsQuery || !rebuilt.trim() ? hits : await retrieved(rebuilt);
+        // From here on a failed search costs its own term, not the recall
+        // figure already in hand. With no baseline there is nothing to compare.
+        const searches = new Questions();
+        const baselineHits = sameAsQuery || !rebuilt.trim() ? hits : await searches.ask([], () => retrieved(rebuilt));
+        if (!baselineHits) {
+          return textResult(withPmcNotes(source, {
+            ...base,
+            leaveOneOutError: `The leave-one-out pass could not run: ${searches.failure}`,
+          }));
+        }
         const criticality = [];
         for (const v of leaveOneOutVariants(pool, kwFields, {}, source, framework)) {
           // Dropping the last term leaves no query at all. "Everything is lost"
@@ -1042,7 +1067,19 @@ export function createServer(): McpServer {
             });
             continue;
           }
-          const got = await retrieved(v.query);
+          const got = await searches.ask([v.term], () => retrieved(v.query));
+          if (!got) {
+            criticality.push({
+              term: v.term,
+              pool: v.pool,
+              seedsLostWithoutIt: [],
+              critical: null,
+              emptyWithoutIt: false,
+              searchFailed: true,
+              note: `Not tested: the search without it failed (${searches.failure}). Run the check again.`,
+            });
+            continue;
+          }
           const lost = baselineHits.filter(id => !got.includes(id));
           criticality.push({
             term: v.term,

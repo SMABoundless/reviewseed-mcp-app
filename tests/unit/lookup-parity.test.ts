@@ -25,6 +25,7 @@ for (const c of fx.unmatched) {
       idPatterns: i.idPatterns.map((p: { source: string; flags: string }) => new RegExp(p.source, p.flags)),
       requested: i.requested, resolved: new Set(i.resolved),
       titleTried: i.titleTried && new Set(i.titleTried), titleMatched: i.titleMatched && new Set(i.titleMatched),
+      unchecked: i.unchecked && new Set(i.unchecked),
     });
     assert.deepEqual(report, c.expected);
   });

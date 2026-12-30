@@ -1,6 +1,7 @@
 import { buildUnmatched, withUnmatched, type LookupResult } from "./lookup.js";
 import { createLimiter } from "./rate-limit.js";
 import type { AdvField, Article, SearchResult } from "./types.js";
+import { fetchUpstream, Questions, type Reply } from "./upstream.js";
 
 // ClinicalTrials.gov v2 API. CORS *, no key. Registry records carry
 // MeSH-DERIVED terms (derivedSection.*BrowseModule.meshes) — harvested
@@ -11,9 +12,9 @@ const CT_FIELDS = "NCTId,BriefTitle,OverallStatus,StartDate,LeadSponsorName,Cond
 const limit = createLimiter();
 const MAX_PAGES = 5;
 
-async function ctFetch(params: string): Promise<Response> {
+async function ctFetch(params: string): Promise<Reply> {
   await limit();
-  return fetch(`${CT_BASE}?${params}`);
+  return fetchUpstream("ClinicalTrials.gov", `${CT_BASE}?${params}`);
 }
 
 const CT_STATUS_LABELS: Record<string, string> = {
@@ -60,15 +61,25 @@ export function parseCtStudy(st: any): Article {
 // approach as the website's per-search token cache.
 const pageTokenCache = new Map<string, string>(); // `${term}::${page}` -> token to fetch that page
 
+/** Why a request was refused: ClinicalTrials.gov's own message when it gives one. */
+async function ctError(r: Reply): Promise<string> {
+  let msg = `ClinicalTrials.gov returned HTTP ${r.status}`;
+  try { const j = await r.json() as { message?: string }; if (j.message) msg = j.message; } catch { /* keep default msg */ }
+  return msg;
+}
+
+/** The studies a lookup request found; throws when the request was refused. */
+async function ctStudies(params: string): Promise<any[]> {
+  const r = await ctFetch(params);
+  if (!r.ok) throw new Error(await ctError(r));
+  return (await r.json() as { studies?: any[] }).studies ?? [];
+}
+
 async function fetchPage(term: string, pageToken?: string): Promise<{ articles: Article[]; total: number; nextPageToken: string | null; error?: string }> {
   let params = `query.term=${encodeURIComponent(term)}&fields=${CT_FIELDS}&pageSize=10&countTotal=true`;
   if (pageToken) params += `&pageToken=${encodeURIComponent(pageToken)}`;
   const r = await ctFetch(params);
-  if (!r.ok) {
-    let msg = `ClinicalTrials.gov returned HTTP ${r.status}`;
-    try { const j = await r.json() as { message?: string }; if (j.message) msg = j.message; } catch { /* keep default msg */ }
-    return { articles: [], total: 0, nextPageToken: null, error: msg };
-  }
+  if (!r.ok) return { articles: [], total: 0, nextPageToken: null, error: await ctError(r) };
   const j = await r.json() as { studies?: any[]; totalCount?: number; nextPageToken?: string };
   return { articles: (j.studies ?? []).map(parseCtStudy), total: j.totalCount ?? 0, nextPageToken: j.nextPageToken ?? null };
 }
@@ -87,6 +98,7 @@ export async function ctSearch(term: string, page: number): Promise<SearchResult
     let r = await fetchPage(term);
     if (r.nextPageToken) pageTokenCache.set(`${term}::1`, r.nextPageToken);
     while (cursor < page - 1) {
+      if (r.error) return { articles: [], total: 0, error: r.error };
       if (!r.nextPageToken) return { articles: [], total: r.total, error: "No further pages" };
       cursor++;
       r = await fetchPage(term, r.nextPageToken);
@@ -113,6 +125,7 @@ export async function ctLookup(text: string): Promise<LookupResult> {
   const found = new Set<string>();
   for (const m of text.matchAll(NCT_ID)) found.add(m[1].toUpperCase());
   const requested = [...found];
+  const registry = new Questions();
   const titleTried = new Set<string>();
   const titleMatched = new Set<string>();
   if (!found.size) {
@@ -121,29 +134,28 @@ export async function ctLookup(text: string): Promise<LookupResult> {
       const t = line.replace(/^\d+\.\s*/, "").trim().slice(0, 120);
       if (t.length < 15) continue;
       titleTried.add(line.trim());
-      try {
-        const r = await ctFetch(`query.titles=${encodeURIComponent('"' + t.replace(/"/g, "") + '"')}&fields=NCTId&pageSize=1`);
-        const j = await r.json() as { studies?: any[] };
-        const id = j.studies?.[0]?.protocolSection?.identificationModule?.nctId;
-        if (id) { found.add(id); titleMatched.add(line.trim()); }
-      } catch { /* best-effort title match; skip on failure */ }
+      const studies = await registry.ask([line.trim()], () =>
+        ctStudies(`query.titles=${encodeURIComponent('"' + t.replace(/"/g, "") + '"')}&fields=NCTId&pageSize=1`));
+      const id = studies?.[0]?.protocolSection?.identificationModule?.nctId;
+      if (id) { found.add(id); titleMatched.add(line.trim()); }
     }
   }
   const ids = [...found];
   const articles: Article[] = [];
   for (let i = 0; i < ids.length; i += CT_LOOKUP_BATCH) {
     const batch = ids.slice(i, i + CT_LOOKUP_BATCH);
-    const r = await ctFetch(`filter.ids=${batch.join(",")}&fields=${CT_FIELDS}&pageSize=${batch.length}`);
-    const j = await r.json() as { studies?: any[] };
-    articles.push(...(j.studies ?? []).map(parseCtStudy));
+    const studies = await registry.ask(batch, () =>
+      ctStudies(`filter.ids=${batch.join(",")}&fields=${CT_FIELDS}&pageSize=${batch.length}`));
+    articles.push(...(studies ?? []).map(parseCtStudy));
   }
   const have = new Set(articles.map(a => a.pmid.toUpperCase()));
   const report = buildUnmatched({
     text, sourceLabel: "ClinicalTrials.gov", accepts: "NCT number",
     idPatterns: [NCT_ID],
     requested, resolved: new Set(requested.filter(id => have.has(id))), titleTried, titleMatched,
+    unchecked: registry.unanswered,
   });
-  return withUnmatched(articles.length ? { articles } : { articles: [], error: "No studies found" }, report);
+  return withUnmatched(articles.length ? { articles } : { articles: [], error: registry.failure ?? "No studies found" }, report);
 }
 
 // Each maps to a verified Essie AREA[] operator.

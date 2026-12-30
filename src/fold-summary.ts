@@ -39,6 +39,8 @@ export interface PanelState {
   pulled: number;
   /** Pasted entries that produced no record */
   unmatched: number;
+  /** Pasted entries whose lookup failed. Not counted in `unmatched`. */
+  unchecked?: number;
   /** Terms and snippets in the pool, all kinds together */
   poolSize: number;
   /** Seeds snowballed from, when the list shows a snowballing's candidates; 0 or absent otherwise */
@@ -82,6 +84,7 @@ export function summarize(s: PanelState): PanelSummary {
   }
   if (hasRecords && !s.loading && s.pulled > 0) alerts.push({ tone: "bad", text: `${num(s.pulled)} retracted` });
   if (!s.snowballSeeds && s.mode === "paste" && s.unmatched > 0) alerts.push({ tone: "warn", text: `${num(s.unmatched)} not matched` });
+  if (!s.snowballSeeds && s.mode === "paste" && s.unchecked) alerts.push({ tone: "warn", text: `${num(s.unchecked)} not checked` });
 
   return { label: s.sourceLabel, title: titleOf(s), facts, alerts };
 }

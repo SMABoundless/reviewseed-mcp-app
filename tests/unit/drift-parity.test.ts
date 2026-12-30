@@ -33,6 +33,13 @@ for (const c of fx.driftCases) {
   });
 }
 
+test("the drift fixture has its summary cases (guards against a silently truncated file)", () => {
+  assert.ok(fx.summaryCases.length >= 6);
+});
+for (const c of fx.summaryCases) {
+  test(`drift summary parity: ${c.name}`, () => assert.equal(buildDriftReport(c.inputs, null).summary, c.expected));
+}
+
 for (const c of fx.queryCases) {
   test(`history query parity: ${c.name}`, () => {
     const q = meshHistoryQuery(c.id);

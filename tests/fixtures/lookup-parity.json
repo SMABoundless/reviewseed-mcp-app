@@ -10,9 +10,11 @@
     "A lookup that returns 38 records for a 40-item list is only useful if it says",
     "which two are missing. THE LOAD-BEARING RULE is that nothing pasted goes",
     "unaccounted for: every entry either produced a record or is listed, once, with",
-    "the reason. Two reasons, because they call for different fixes:",
+    "the reason. Three reasons, because they call for different fixes:",
     "  not-found     an identifier the source has no record for",
     "  unrecognised  no identifier this source accepts, and no title match",
+    "  unchecked     the request that would have looked it up failed, which says",
+    "                nothing about whether the record exists",
     "",
     "Regular expressions are written as { source, flags } and rebuilt by each side.",
     "The `g` flag is on them deliberately: the REGRESSION case is that a global",
@@ -102,11 +104,41 @@
         "idPatterns": [{ "source": "\\b(NCT\\d{8})\\b", "flags": "gi" }],
         "requested": ["NCT01420705", "NCT09999999"], "resolved": ["NCT01420705"] },
       "expected": { "unmatched": [{ "text": "NCT09999999", "reason": "not-found", "message": "ClinicalTrials.gov has no record for NCT09999999." }] }
+    },
+    {
+      "name": "REGRESSION: an identifier whose request failed is not checked, never not-found",
+      "input": { "text": "10.1000/a\n10.1000/b\n10.1000/c", "sourceLabel": "PubMed", "accepts": "PMID or DOI",
+        "idPatterns": [{ "source": "10\\.\\d{4,}\\/\\S+", "flags": "g" }],
+        "requested": ["10.1000/a", "10.1000/b", "10.1000/c"], "resolved": ["10.1000/a"], "unchecked": ["10.1000/c"] },
+      "expected": { "unmatched": [
+        { "text": "10.1000/b", "reason": "not-found", "message": "PubMed has no record for 10.1000/b." },
+        { "text": "10.1000/c", "reason": "unchecked", "message": "Not checked: the PubMed request for 10.1000/c failed. Look it up again." }
+      ], "unchecked": 1 }
+    },
+    {
+      "name": "an entry whose title search failed is not checked",
+      "input": { "text": "Smith J. A reference with no identifier in it at all. 2020.", "sourceLabel": "ERIC", "accepts": "EJ or ED number",
+        "idPatterns": [{ "source": "\\b(E[JD]\\d{5,8})\\b", "flags": "gi" }],
+        "requested": [], "resolved": [],
+        "titleTried": ["Smith J. A reference with no identifier in it at all. 2020."],
+        "unchecked": ["Smith J. A reference with no identifier in it at all. 2020."] },
+      "expected": { "unmatched": [
+        { "text": "Smith J. A reference with no identifier in it at all. 2020.", "reason": "unchecked", "message": "Not checked: the ERIC title search for it failed. Look it up again." }
+      ], "unchecked": 1 }
+    },
+    {
+      "name": "an identifier found another way is not listed, though its own request failed",
+      "input": { "text": "10.1000/a", "sourceLabel": "PubMed", "accepts": "PMID or DOI",
+        "idPatterns": [{ "source": "10\\.\\d{4,}\\/\\S+", "flags": "g" }],
+        "requested": ["10.1000/a"], "resolved": ["10.1000/a"], "unchecked": ["10.1000/a"] },
+      "expected": { "unmatched": [] }
     }
   ],
   "summaries": [
     { "name": "nothing unmatched says nothing", "report": { "unmatched": [] }, "expected": "" },
     { "name": "one entry is singular", "report": { "unmatched": [{ "text": "x", "reason": "not-found", "message": "" }] }, "expected": "1 pasted entry matched nothing." },
-    { "name": "entries past the cap are counted", "report": { "unmatched": [{ "text": "x", "reason": "not-found", "message": "" }, { "text": "y", "reason": "not-found", "message": "" }], "unmatchedMore": 7 }, "expected": "9 pasted entries matched nothing." }
+    { "name": "entries past the cap are counted", "report": { "unmatched": [{ "text": "x", "reason": "not-found", "message": "" }, { "text": "y", "reason": "not-found", "message": "" }], "unmatchedMore": 7 }, "expected": "9 pasted entries matched nothing." },
+    { "name": "entries that could not be checked are not counted as matching nothing", "report": { "unmatched": [{ "text": "x", "reason": "unchecked", "message": "" }, { "text": "y", "reason": "unchecked", "message": "" }], "unchecked": 2 }, "expected": "2 pasted entries could not be checked, because the request failed." },
+    { "name": "both kinds are counted apart", "report": { "unmatched": [{ "text": "x", "reason": "not-found", "message": "" }, { "text": "y", "reason": "unchecked", "message": "" }], "unmatchedMore": 3, "unchecked": 1 }, "expected": "4 pasted entries matched nothing. 1 pasted entry could not be checked, because the request failed." }
   ]
 }

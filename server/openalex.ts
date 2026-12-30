@@ -14,6 +14,7 @@
 //     passed. It is passed here: ReviewSeed flags those records itself, and a
 //     retracted paper that cites the seeds is something a reviewer should see.
 import { createLimiter, paceMs } from "./rate-limit.js";
+import { fetchUpstream, UpstreamTimeoutError, type Reply } from "./upstream.js";
 import type { CitingOrder, Direction, Link, SeedLinks } from "./snowball.js";
 
 const OPENALEX_BASE = "https://api.openalex.org";
@@ -58,7 +59,7 @@ export const isPmcid = (id: string): boolean => /^PMC\d+$/.test(id);
 // What OpenAlex last said is left of the day's allowance, from any reply.
 // Citation counts stop below CITATION_COUNT_RESERVE_USD (see openalexCitationCounts).
 let remainingUsd = Infinity;
-function noteAllowance(r: Response): void {
+function noteAllowance(r: Reply): void {
   const left = Number.parseFloat(r.headers.get("x-ratelimit-remaining-usd") ?? "");
   if (Number.isFinite(left)) remainingUsd = left;
 }
@@ -68,15 +69,15 @@ export function resetOpenalexAllowance(): void { remainingUsd = Infinity; }
 async function openalexList(query: string, attempt = 0): Promise<OpenAlexList> {
   await limit();
   const url = `${OPENALEX_BASE}/works?${query}&include_pulled=true${OPENALEX_API_KEY ? `&api_key=${encodeURIComponent(OPENALEX_API_KEY)}` : ""}`;
-  let r: Response;
+  let r: Reply;
   try {
-    r = await fetch(url);
+    r = await fetchUpstream("OpenAlex", url);
   } catch (err) {
-    if (attempt < 1) {
+    if (attempt < 1 && !(err instanceof UpstreamTimeoutError)) {
       await new Promise(res => setTimeout(res, 600));
       return openalexList(query, attempt + 1);
     }
-    throw new Error(`OpenAlex could not be reached: ${err instanceof Error ? err.message : String(err)}`);
+    throw err;
   }
   noteAllowance(r);
   if (r.ok) return (await r.json()) as OpenAlexList;
@@ -274,9 +275,9 @@ export async function openalexCitationCounts(ids: string[]): Promise<Map<string,
       const batch = list.slice(i, i + SEEDS_PER_FILTER);
       await limit();
       const url = `${OPENALEX_BASE}/works?filter=${field}:${batch.join("|")}&per_page=${OPENALEX_PAGE}&select=ids,cited_by_count&include_pulled=true${OPENALEX_API_KEY ? `&api_key=${encodeURIComponent(OPENALEX_API_KEY)}` : ""}`;
-      let r: Response;
+      let r: Reply;
       try {
-        r = await fetch(url, { signal: AbortSignal.timeout(CITATION_COUNT_TIMEOUT_MS) });
+        r = await fetchUpstream("OpenAlex", url, CITATION_COUNT_TIMEOUT_MS);
       } catch {
         throw new Error("OpenAlex, which supplies them, did not answer in time.");
       }

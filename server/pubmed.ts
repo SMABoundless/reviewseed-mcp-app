@@ -3,6 +3,7 @@ import { buildUnmatched, cleanDoi, withUnmatched, type LookupResult } from "./lo
 import { authorField } from "./author-names.js";
 import { createLimiter, paceMs } from "./rate-limit.js";
 import type { AdvField, Article, SearchResult } from "./types.js";
+import { fetchUpstream, Questions, unreadable, UpstreamTimeoutError, type Reply } from "./upstream.js";
 
 const PUBMED_BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils";
 // NCBI E-utilities policy requires `tool` and `email` so abusive traffic can
@@ -23,19 +24,20 @@ const limit = createLimiter(paceMs(NCBI_API_KEY ? 110 : 350));
 // live: a solo sequential run still hit one 429 in 10 calls with no retry.
 // Exported for the PubMed Central adapter, which talks to the same service
 // under the same cap: one limiter for both, or the two together would exceed it.
-export async function ncbiFetch(url: string, attempt = 0): Promise<Response> {
+export async function ncbiFetch(url: string, attempt = 0): Promise<Reply> {
   await limit();
   const sep = url.includes("?") ? "&" : "?";
-  let r: Response;
+  let r: Reply;
   try {
-    r = await fetch(url + sep + NCBI_TOOL_PARAMS);
+    r = await fetchUpstream("NCBI", url + sep + NCBI_TOOL_PARAMS);
   } catch (err) {
     // A dropped connection or DNS blip presents as a thrown fetch with no
     // status, so the 429 branch below can't see it. Kept in step with the
     // website, where this matters more sharply: a rate-limited NCBI response
     // carries no CORS headers, so the browser rejects the fetch outright and
-    // the status is unreadable. Same one-retry policy either way.
-    if (attempt < 1) {
+    // the status is unreadable. Same one-retry policy either way,
+    // except after a full time limit: a second would double an already long wait.
+    if (attempt < 1 && !(err instanceof UpstreamTimeoutError)) {
       await new Promise(res => setTimeout(res, 600));
       return ncbiFetch(url, attempt + 1);
     }
@@ -87,6 +89,9 @@ export async function efetchXml(pmids: string[]): Promise<Record<string, Article
   // looked like before this fix.
   if (!r.ok) throw new Error(`efetch HTTP ${r.status}`);
   const xml = await r.text();
+  // Records NCBI does not have come back as an empty set. Anything else (a
+  // maintenance page served with a 200) is no answer, not an empty one.
+  if (!xml.includes("<PubmedArticleSet")) throw unreadable("NCBI");
   const doc = new DOMParser().parseFromString(xml, "text/xml");
   const out: Record<string, Article> = {};
   const records = RECORD_TAGS.flatMap(tag => {
@@ -195,6 +200,7 @@ export async function pubmedFetchByIds(ids: string[]): Promise<Article[]> {
 
 export async function pubmedEsearchIds(term: string, retmax: number, retstart = 0): Promise<string[]> {
   const r = await esearch(term, retstart, retmax);
+  if (r.error) throw new Error(r.error);
   return r.ids;
 }
 
@@ -203,7 +209,8 @@ export async function pubmedEsearchIds(term: string, retmax: number, retstart = 
 //
 // Anything pasted that produced no record is reported in `unmatched` (see
 // lookup.ts): an identifier PubMed has no record for, or an entry with no
-// identifier and no title match.
+// identifier and no title match. One PubMed did not answer for is reported as
+// not checked, never as having no record.
 const PMID_TAGGED = /(?:PMID|pmid)[:\s]*(\d{7,8})/g;
 const PMID_BARE_LINE = /^\s*(\d{7,8})\s*$/gm;
 const DOI = /10\.\d{4,}\/\S+/g;
@@ -215,11 +222,12 @@ export async function pubmedLookup(text: string): Promise<LookupResult> {
   for (const m of text.matchAll(PMID_TAGGED)) addPmid(m[1]);
   for (const m of text.matchAll(PMID_BARE_LINE)) addPmid(m[1]);
 
+  const pubmed = new Questions();
   const doiToPmid = new Map<string, string | null>();
   for (const m of text.matchAll(DOI)) {
     const doi = cleanDoi(m[0]);
     if (doiToPmid.has(doi)) continue;
-    const ids = await pubmedEsearchIds(`${doi}[doi]`, 1);
+    const ids = await pubmed.ask([doi], () => pubmedEsearchIds(`${doi}[doi]`, 1)) ?? [];
     doiToPmid.set(doi, ids[0] ?? null);
     requested.push(doi);
     if (ids[0]) found.add(ids[0]);
@@ -233,7 +241,7 @@ export async function pubmedLookup(text: string): Promise<LookupResult> {
       const t = line.replace(/^\d+\.\s*/, "").split(/[.;]\s+\d{4}/)[0].trim().slice(0, 120);
       if (t.length < 15) continue;
       titleTried.add(line.trim());
-      const ids = await pubmedEsearchIds(`${t}[Title]`, 1);
+      const ids = await pubmed.ask([line.trim()], () => pubmedEsearchIds(`${t}[Title]`, 1)) ?? [];
       if (ids[0]) { found.add(ids[0]); titleMatched.add(line.trim()); }
     }
   }
@@ -248,9 +256,9 @@ export async function pubmedLookup(text: string): Promise<LookupResult> {
   const report = buildUnmatched({
     text, sourceLabel: "PubMed", accepts: "PMID or DOI",
     idPatterns: [PMID_TAGGED, PMID_BARE_LINE, DOI],
-    requested, resolved, titleTried, titleMatched,
+    requested, resolved, titleTried, titleMatched, unchecked: pubmed.unanswered,
   });
-  return withUnmatched(articles.length ? { articles } : { articles: [], error: "No articles found" }, report);
+  return withUnmatched(articles.length ? { articles } : { articles: [], error: pubmed.failure ?? "No articles found" }, report);
 }
 
 export async function pubmedAuthorSearch(name: string, page: number, pageSize: number): Promise<SearchResult> {

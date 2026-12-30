@@ -1,7 +1,7 @@
 // Which parts of a pasted reference list produced no record.
 //
 // A lookup that returns 38 records for a 40-item list is only useful if it
-// says which two are missing. Two different things can go wrong, and they call
+// says which two are missing. Three different things can go wrong, and they call
 // for different fixes, so they are reported separately:
 //
 //   not-found     an identifier was recognised (a PMID, DOI, EJ/ED or NCT
@@ -9,6 +9,9 @@
 //                 record that lives in another database.
 //   unrecognised  an entry had no identifier this source accepts, and no title
 //                 match was made for it.
+//   unchecked     the request that would have looked it up failed. That says
+//                 nothing about whether the record exists, so it is never
+//                 reported as either of the other two.
 //
 // Pure: no network, no clock. Each source adapter does its own fetching and
 // hands the outcome here.
@@ -24,9 +27,9 @@ import type { Article } from "./types.js";
 export type LookupResult = { articles: Article[]; error?: string } & Partial<UnmatchedReport> & { unmatchedSummary?: string };
 
 export interface UnmatchedEntry {
-  /** The identifier (not-found) or the pasted entry, trimmed (unrecognised). */
+  /** The identifier, or the pasted entry, trimmed, when it carries none. */
   text: string;
-  reason: "not-found" | "unrecognised";
+  reason: "not-found" | "unrecognised" | "unchecked";
   /** One sentence a person can act on. */
   message: string;
 }
@@ -35,6 +38,8 @@ export interface UnmatchedReport {
   unmatched: UnmatchedEntry[];
   /** Entries beyond the cap, so a long list is never silently cut. */
   unmatchedMore?: number;
+  /** How many of them all could not be checked. Absent when there are none. */
+  unchecked?: number;
 }
 
 export const UNMATCHED_CAP = 50;
@@ -73,16 +78,21 @@ export interface UnmatchedInput {
   titleTried?: Set<string>;
   /** Lines whose title search produced a record. */
   titleMatched?: Set<string>;
+  /** Identifiers from `requested`, and lines from `titleTried`, whose request failed. */
+  unchecked?: Set<string>;
 }
 
 export function buildUnmatched(i: UnmatchedInput): UnmatchedReport {
   const all: UnmatchedEntry[] = [];
   const seen = new Set<string>();
+  const unchecked = i.unchecked ?? new Set<string>();
 
   for (const id of i.requested) {
     if (i.resolved.has(id) || seen.has(id)) continue;
     seen.add(id);
-    all.push({ text: id, reason: "not-found", message: `${i.sourceLabel} has no record for ${id}.` });
+    all.push(unchecked.has(id)
+      ? { text: id, reason: "unchecked", message: `Not checked: the ${i.sourceLabel} request for ${id} failed. Look it up again.` }
+      : { text: id, reason: "not-found", message: `${i.sourceLabel} has no record for ${id}.` });
   }
 
   const tried = i.titleTried ?? new Set<string>();
@@ -96,6 +106,10 @@ export function buildUnmatched(i: UnmatchedInput): UnmatchedReport {
     const text = entry.replace(/\s+/g, " ").slice(0, ENTRY_TEXT_MAX);
     if (seen.has(text)) continue;
     seen.add(text);
+    if (lines.some(l => unchecked.has(l))) {
+      all.push({ text, reason: "unchecked", message: `Not checked: the ${i.sourceLabel} title search for it failed. Look it up again.` });
+      continue;
+    }
     all.push({
       text,
       reason: "unrecognised",
@@ -105,15 +119,21 @@ export function buildUnmatched(i: UnmatchedInput): UnmatchedReport {
     });
   }
 
-  if (all.length <= UNMATCHED_CAP) return { unmatched: all };
-  return { unmatched: all.slice(0, UNMATCHED_CAP), unmatchedMore: all.length - UNMATCHED_CAP };
+  const failed = all.filter(u => u.reason === "unchecked").length;
+  const count = failed ? { unchecked: failed } : {};
+  if (all.length <= UNMATCHED_CAP) return { unmatched: all, ...count };
+  return { unmatched: all.slice(0, UNMATCHED_CAP), unmatchedMore: all.length - UNMATCHED_CAP, ...count };
 }
 
 /** "2 of the pasted entries matched nothing" — shared wording for the tool and the UI. */
 export function unmatchedSummary(r: UnmatchedReport): string {
-  const n = r.unmatched.length + (r.unmatchedMore ?? 0);
-  if (!n) return "";
-  return n === 1 ? "1 pasted entry matched nothing." : `${n} pasted entries matched nothing.`;
+  const failed = r.unchecked ?? 0;
+  const n = r.unmatched.length + (r.unmatchedMore ?? 0) - failed;
+  const entries = (k: number) => k === 1 ? "1 pasted entry" : `${k} pasted entries`;
+  return [
+    n ? `${entries(n)} matched nothing.` : "",
+    failed ? `${entries(failed)} could not be checked, because the request failed.` : "",
+  ].filter(Boolean).join(" ");
 }
 
 /** Attach the report to a lookup result, adding nothing when every entry matched. */

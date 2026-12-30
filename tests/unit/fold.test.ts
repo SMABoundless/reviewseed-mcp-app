@@ -64,6 +64,11 @@ test("a citation lookup counts what it found and flags entries that matched noth
   assert.deepEqual(s, { label: "PubMed", title: "Citation lookup", facts: ["8 records"], alerts: [{ tone: "warn", text: "2 not matched" }] });
 });
 
+test("entries whose lookup failed are counted apart from entries that matched nothing", () => {
+  const s = summarize(state({ mode: "paste", shown: 7, total: 7, unmatched: 2, unchecked: 1 }));
+  assert.deepEqual(s.alerts, [{ tone: "warn", text: "2 not matched" }, { tone: "warn", text: "1 not checked" }]);
+});
+
 test("retracted records on the page are flagged on the folded line", () => {
   const s = summarize(state({ mode: "paste", shown: 8, total: 8, pulled: 1, unmatched: 2 }));
   assert.deepEqual(s.alerts, [{ tone: "bad", text: "1 retracted" }, { tone: "warn", text: "2 not matched" }]);

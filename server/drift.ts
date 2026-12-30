@@ -103,6 +103,8 @@ export interface DriftInput {
    * less.
    */
   coverageFrom?: number | null;
+  /** The request to NLM failed, so the dates above are missing, not absent. */
+  lookupFailed?: boolean;
 }
 
 export interface DriftFinding {
@@ -129,6 +131,10 @@ export function assessDrift(input: DriftInput): DriftFinding {
     hasUnparsedNote: note.hasUnparsedText,
   };
 
+  if (input.lookupFailed) {
+    return { ...base, verdict: "unknown",
+      message: `The request to NLM for ${label} failed, so its coverage was not checked. Run the check again.` };
+  }
   if (introducedYear === null) {
     return { ...base, verdict: "unknown",
       message: `NLM records no introduction date for ${label}, so its coverage span can't be checked here. Look it up in the MeSH Browser before claiming complete coverage.` };
@@ -170,12 +176,19 @@ export function buildDriftReport(inputs: DriftInput[], coverageFrom: number | nu
     baseline: findings.filter(f => f.verdict === "baseline").length,
     unknown: findings.filter(f => f.verdict === "unknown").length,
   };
-  const summary = !findings.length
+  // A heading that could not be checked is not a heading without a gap
+  const n = findings.length, unknown = counts.unknown;
+  const summary = !n
     ? "No MeSH headings in the pool, so there is nothing to check."
+    : unknown === n
+      ? `${n === 1 ? "The one heading" : `None of the ${n} headings`} could ${n === 1 ? "not " : ""}be checked, so this says nothing about coverage gaps.`
     : counts.gap === 0
-      ? "No heading in this pool introduces a coverage gap for the years you're searching."
+      ? unknown
+        ? `No coverage gap in the ${n - unknown} of ${n} headings that could be checked. The other ${unknown} could not be, so a gap there is possible.`
+        : "No heading in this pool introduces a coverage gap for the years you're searching."
       : `${counts.gap} of ${findings.length} heading${findings.length === 1 ? "" : "s"} cannot reach part of the period you're searching. ` +
-        "That's a gap in the indexing, not in the literature — free-text terms, or the earlier heading NLM names, close it.";
+        "That's a gap in the indexing, not in the literature — free-text terms, or the earlier heading NLM names, close it." +
+        (unknown ? ` ${unknown} more could not be checked.` : "");
   return { findings, coverageFrom, counts, summary };
 }
 

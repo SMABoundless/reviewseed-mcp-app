@@ -1,6 +1,7 @@
 import { buildUnmatched, withUnmatched, type LookupResult } from "./lookup.js";
 import { createLimiter } from "./rate-limit.js";
 import type { AdvField, Article, SearchResult } from "./types.js";
+import { fetchUpstream, Questions, type Reply } from "./upstream.js";
 
 // ERIC (Dept. of Education) Solr-backed API. CORS *, no key, no doi field,
 // no author-keyword field, no sort parameter. Thesaurus descriptors live in
@@ -9,9 +10,9 @@ const ERIC_BASE = "https://api.ies.ed.gov/eric/";
 const ERIC_FIELDS = "id,title,author,source,publicationtype,publicationdateyear,description,subject,peerreviewed,url";
 const limit = createLimiter();
 
-async function ericFetch(params: string): Promise<Response> {
+async function ericFetch(params: string): Promise<Reply> {
   await limit();
-  return fetch(`${ERIC_BASE}?${params}&format=json`);
+  return fetchUpstream("ERIC", `${ERIC_BASE}?${params}&format=json`);
 }
 
 interface EricDoc {
@@ -67,6 +68,7 @@ export async function ericLookup(text: string): Promise<LookupResult> {
   const found = new Set<string>();
   for (const m of text.matchAll(ERIC_ID)) found.add(m[1].toUpperCase());
   const requested = [...found];
+  const eric = new Questions();
   const titleTried = new Set<string>();
   const titleMatched = new Set<string>();
   if (!found.size) {
@@ -75,26 +77,30 @@ export async function ericLookup(text: string): Promise<LookupResult> {
       const t = line.replace(/^\d+\.\s*/, "").split(/[.;]\s+\d{4}/)[0].trim().slice(0, 120);
       if (t.length < 15) continue;
       titleTried.add(line.trim());
-      try {
-        const r = await ericFetch(`search=${encodeURIComponent(`title:"${t.replace(/"/g, "")}"`)}&fields=id&rows=1`);
-        const j = await r.json() as { response?: { docs?: EricDoc[] } };
-        const id = j.response?.docs?.[0]?.id;
-        if (id) { found.add(id); titleMatched.add(line.trim()); }
-      } catch { /* best-effort title match; skip on failure */ }
+      const id = await eric.ask([line.trim()], async () => {
+        const r = await ericSearch(`title:"${t.replace(/"/g, "")}"`, 1, 1);
+        if (r.error) throw new Error(r.error);
+        return r.articles[0]?.pmid;
+      });
+      if (id) { found.add(id); titleMatched.add(line.trim()); }
     }
   }
   let articles: Article[] = [];
   if (found.size) {
     const idQuery = [...found].map(id => `id:${id}`).join(" OR ");
-    articles = (await ericSearch(idQuery, 1, found.size)).articles;
+    const r = await ericSearch(idQuery, 1, found.size);
+    // One request for the whole list: with no answer to it, nothing was looked up
+    if (r.error) throw new Error(r.error);
+    articles = r.articles;
   }
   const have = new Set(articles.map(a => a.pmid.toUpperCase()));
   const report = buildUnmatched({
     text, sourceLabel: "ERIC", accepts: "EJ or ED number",
     idPatterns: [ERIC_ID],
     requested, resolved: new Set(requested.filter(id => have.has(id))), titleTried, titleMatched,
+    unchecked: eric.unanswered,
   });
-  return withUnmatched(articles.length ? { articles } : { articles: [], error: "No records found" }, report);
+  return withUnmatched(articles.length ? { articles } : { articles: [], error: eric.failure ?? "No records found" }, report);
 }
 
 // Every fielded prefix the Solr endpoint accepts (verified 2026-07). Solr
