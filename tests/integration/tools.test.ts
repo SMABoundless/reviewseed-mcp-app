@@ -9,7 +9,7 @@ import { installFakeNcbi, type FakeNcbi } from "../helpers/fake-ncbi.js";
 import {
   installMockFetch, esearchJson, esearchErrorJson, efetchXml, efetchXmlWithBooks, ericJson, ctJson,
   pmcSummaryJson, pmcJatsXml,
-  type MockFetch,
+  type MockFetch, type MockRoute,
 } from "../helpers/mock-fetch.js";
 
 let h: Harness;
@@ -967,6 +967,85 @@ test("validate_recall restricts by id rather than one search per seed", async ()
   const searches = mock.callsMatching("esearch.fcgi");
   assert.equal(searches.length, 1, "two seeds must cost one search, not two");
   assert.match(decodeURIComponent(searches[0].url), /111\[uid\] OR 222\[uid\]/);
+});
+
+// Each source sends at most as many records as the request asks for, and says
+// how many matched. ClinicalTrials.gov was asked for 10 whatever the number of
+// seeds, so with 15 seeds that all matched, 5 were reported as missed.
+const SEEDS = Array.from({ length: 50 }, (_, i) => i + 1);
+const upTo = <T,>(all: T[], url: string, param: string) => all.slice(0, Number(url.match(new RegExp(`[?&]${param}=(\\d+)`))![1]));
+const SEEDED: Record<string, { id: (n: number) => string; routes: (matching: number[]) => MockRoute[] }> = {
+  pubmed: { id: n => String(30000000 + n), routes: ns => [
+    { match: "esearch.fcgi", reply: url => esearchJson(upTo(ns.map(n => String(30000000 + n)), url, "retmax"), ns.length) },
+    { match: "efetch.fcgi", body: efetchXml(ns.map(n => ({ pmid: String(30000000 + n) }))) },
+  ] },
+  pmc: { id: n => `PMC${n}`, routes: ns => [
+    { match: "esearch.fcgi", reply: url => esearchJson(upTo(ns.map(String), url, "retmax"), ns.length) },
+    { match: "esummary.fcgi", body: pmcSummaryJson(ns.map(n => ({ uid: String(n) }))) },
+    { match: "efetch.fcgi", body: pmcJatsXml(ns.map(n => ({ uid: String(n) }))) },
+  ] },
+  eric: { id: n => `EJ${n}`, routes: ns => [
+    { match: "api.ies.ed.gov", reply: url => ericJson(upTo(ns.map(n => ({ id: `EJ${n}`, title: "T" })), url, "rows"), ns.length) },
+  ] },
+  trials: { id: n => `NCT${10000000 + n}`, routes: ns => [
+    { match: "clinicaltrials.gov", reply: url => ctJson(upTo(ns.map(n => ({ nctId: `NCT${10000000 + n}` })), url, "pageSize"), ns.length) },
+  ] },
+};
+for (const [source, { id, routes }] of Object.entries(SEEDED)) {
+  for (const count of [11, 50]) {
+    test(`validate_recall on ${source} counts every one of ${count} seeds`, async () => {
+      const seeds = SEEDS.slice(0, count);
+      mock = installMockFetch(routes(seeds));
+      const all = payload(await call("reviewseed_validate_recall", { source, query: "x", seedIds: seeds.map(id) }));
+      assert.equal(all.recall, 1);
+      assert.deepEqual(all.missed, []);
+      mock.restore();
+      mock = installMockFetch(routes(seeds.slice(0, -1)));
+      const allButOne = payload(await call("reviewseed_validate_recall", { source, query: "x", seedIds: seeds.map(id) }));
+      assert.deepEqual(allButOne.missed, [id(count)], "a real miss is still named");
+    });
+  }
+}
+
+test("validate_recall's leave-one-out pass counts every seed too", async () => {
+  const seeds = SEEDS.slice(0, 15);
+  mock = installMockFetch(SEEDED.trials.routes(seeds));
+  const r = payload(await call("reviewseed_validate_recall", {
+    source: "trials", query: "a OR b", seedIds: seeds.map(SEEDED.trials.id), leaveOneOut: true,
+    pool: { keywords: ["a", "b"], mesh: [], eric: [], queries: [], ericQueries: [], ctQueries: [] },
+  }));
+  assert.equal(r.recall, 1);
+  assert.deepEqual(r.criticality.map((c: any) => c.critical), [false, false]);
+});
+
+test("validate_recall gives no figure when a source sends fewer records than it counted", async () => {
+  mock = installMockFetch([{ match: "api.ies.ed.gov", body: ericJson([{ id: "EJ1", title: "T" }], 3) }]);
+  const r = payload(await call("reviewseed_validate_recall", { source: "eric", query: "x", seedIds: ["EJ1", "EJ2", "EJ3"] }));
+  assert.match(r.error, /says nothing about the query: ERIC counted 3 matching seed records but sent 1$/);
+  assert.equal(r.recall, undefined);
+});
+
+test("a trials search honours pageSize, and pages of one size never use another size's token", async () => {
+  mock = installMockFetch([{ match: "clinicaltrials.gov", reply: url => {
+    const size = Number(url.match(/pageSize=(\d+)/)![1]);
+    const page = url.includes("pageToken=") ? 2 : 1;
+    const body = JSON.parse(ctJson(Array.from({ length: size }, (_, i) => ({ nctId: `NCT${10000000 + (page - 1) * size + i}` })), 100));
+    return JSON.stringify({ ...body, nextPageToken: `after-${page * size}` });
+  } }]);
+  const search = async (page: number, pageSize: number) =>
+    payload(await call("reviewseed_search", { source: "trials", query: "page sizes", page, pageSize, detail: "brief" })).articles.map((a: any) => a.pmid);
+  assert.equal((await search(1, 10)).length, 10);
+  const second = await search(2, 25);
+  assert.equal(second.length, 25);
+  assert.equal(second[0], "NCT10000025");
+  assert.ok(mock.calls.at(-1)!.url.includes("pageToken=after-25"), "the token must come from a page of 25");
+});
+
+test("a trials page past the end is not the first page over again", async () => {
+  mock = installMockFetch([{ match: "clinicaltrials.gov", body: ctJson([{ nctId: "NCT00000001" }]) }]);
+  const r = payload(await call("reviewseed_search", { source: "trials", query: "only one page", page: 2 }));
+  assert.deepEqual(r.articles, []);
+  assert.equal(r.error, "No further pages");
 });
 
 test("validate_recall's leave-one-out pass separates load-bearing terms from prunable ones", async () => {

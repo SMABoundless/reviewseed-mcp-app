@@ -18,7 +18,8 @@ import { ctSearch } from "../../server/trials.js";
 import { meshVocabSearch, meshVocabDetails } from "../../server/mesh.js";
 import { runSnowball } from "../../server/snowball-run.js";
 import { compareFullText, fullTextPage } from "../../server/full-text-run.js";
-import { pmcArticleXml } from "../../server/pmc.js";
+import { pmcArticleXml, pmcSearch } from "../../server/pmc.js";
+import { restrictToIds } from "../../server/query.js";
 import { jatsPassages } from "../../server/passages.js";
 
 const TIMEOUT = 30_000;
@@ -139,4 +140,21 @@ test("NCBI history server: a full-text comparison still matches PubMed Central t
   const page = await fullTextPage(r.history!, 1, 3);
   assert.equal(page.length, 3);
   assert.ok(page.every(a => /^PMC\d+$/.test(a.pmid) && a.title.length > 0), "expected PubMed Central records");
+});
+
+// More seeds than a page of results: each source must send every match it counts
+test("Recall: a search restricted to 12 records gets all 12 back, from every source", { timeout: 4 * TIMEOUT }, async () => {
+  const trials = ["102", "104", "105", "106", "107", "108", "110", "112", "113", "114", "115", "116"].map(n => `NCT${n.padStart(8, "0")}`);
+  const pubmed = (await pubmedSearch("asthma", 1, 12)).articles.map(a => a.pmid);
+  const pmc = (await pmcSearch("asthma[title]", 1, 12)).articles.map(a => a.pmid);
+  const eric = (await ericSearch("reading comprehension", 1, 12)).articles.map(a => a.pmid);
+  for (const [source, ids, search] of [
+    ["trials", trials, ctSearch], ["pubmed", pubmed, pubmedSearch], ["pmc", pmc, pmcSearch], ["eric", eric, ericSearch],
+  ] as const) {
+    assert.equal(ids.length, 12, `${source}: 12 records to look for`);
+    const r = await search(restrictToIds(source, "", ids), 1, ids.length);
+    assert.ok(!r.error, `${source}: ${r.error}`);
+    assert.equal(r.total, 12, source);
+    assert.deepEqual(r.articles.map(a => a.pmid).sort(), [...ids].sort(), source);
+  }
 });
