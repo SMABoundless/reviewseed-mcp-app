@@ -98,7 +98,7 @@ Claude / Host
 |---|---|---|
 | `reviewseed_open` | Claude | Opens the UI in the host |
 | `reviewseed_search` | UI or Claude | Search PubMed / PubMed Central / ERIC / ClinicalTrials.gov. A PubMed Central result carries `coverageNote` and `openInPmc`. `detail: "brief"` drops abstracts and all but three authors, for roughly a quarter of the size (also on lookup, advanced search and author search) |
-| `reviewseed_lookup` | UI or Claude | Resolve pasted citations to records. Anything that produced no record comes back in `unmatched`: an identifier the source has no record for, or an entry with no identifier it accepts |
+| `reviewseed_lookup` | UI or Claude | Resolve pasted citations to records. Anything that produced no record comes back in `unmatched`: an identifier the source has no record for, an entry with no identifier it accepts, or one that could not be checked because the request failed |
 | `reviewseed_snowball` | UI or Claude | Snowball from up to 50 PubMed or PubMed Central records (PMIDs or PMCIDs): the works they cite and the works that cite them, read from OpenAlex, ranked by how many of the seeds each is linked to and returned as ordinary PubMed records. Reports seeds OpenAlex does not hold, seeds whose citing list was cut, and a methods paragraph |
 | `reviewseed_full_text_adds` | UI or Claude | Runs a search in PubMed Central with keywords in full text and in PubMed with keywords in title and abstract, and lists the PubMed Central records the PubMed search misses, a page at a time, with a summary, cautions and a methods paragraph. `keywordsInFullText` chooses which keywords go to full text |
 | `reviewseed_pmc_passages` | UI or Claude | Reads one PubMed Central article's text and shows where a search's full-text keywords matched: how often each occurs, and the first three passages around it with the part of the article each is in. Only where the publisher lets PubMed Central give the text out |
@@ -332,6 +332,17 @@ It gives this install its own daily allowance for snowballing and citation count
 until the shared allowance for your IP address runs out, and then says so.
 
 Optional: set `REVIEWSEED_CITATION_COUNTS=off` to stop asking OpenAlex for citation counts on search results.
+
+Optional: set `REVIEWSEED_TIMEOUT_MS` to change how long a request to a database may take, reply included (default
+30000, 30 seconds). `REVIEWSEED_MESH_TIMEOUT_MS` does the same for NLM's MeSH service. Citation counts keep their own
+8 seconds, so that a search is never held up for them.
+
+### When a database does not answer
+
+A failed request is never counted as finding nothing. A recall check stops with the reason instead of reporting 0%, an
+evidence map leaves the cell empty (`null`) instead of showing a gap, a citation lookup lists the entry as not checked
+instead of not found, and a terminology drift check says which headings NLM did not answer for. A search that was
+refused or dropped is tried once more where that usually helps; one that ran out of time is not.
 
 ### Citation counts on search results
 

@@ -132,9 +132,10 @@ Framework: pick from ten established frameworks (PICO, PICOS, PECO, SPICE, CIMO,
 ];
 
 // ── Types ──────────────────────────────────────────────────────────────────────
+const LOOKUP_FAILED = "The lookup failed. Check your connection and try again.";
 interface VocabDetailsState {
   label: string; vocab: "mesh" | "eric"; loading: boolean;
-  scopeNote?: string; terms?: string[]; bt?: string[]; nt?: string[];
+  scopeNote?: string; terms?: string[]; bt?: string[]; nt?: string[]; error?: string;
 }
 interface AdvRow { field: string; value: string; op: "AND" | "OR" | "NOT" }
 interface AdvField { label: string; tag: string }
@@ -146,7 +147,7 @@ type BucketMap = Record<string, string[]>;
 // entries add directly to the pool rather than re-centering a search.
 interface SynPanelState {
   term: string; vocab: "mesh" | "eric"; loading: boolean;
-  terms?: string[]; bt?: string[]; nt?: string[]; missing?: boolean;
+  terms?: string[]; bt?: string[]; nt?: string[]; error?: string;
 }
 
 // A citation lookup ticks what it found, ready to harvest — except records that
@@ -183,6 +184,8 @@ function SeedMark({ size = 22, color = "currentColor" }: { size?: number; color?
 const tbBtn = (c: Theme) => ({ padding: "6px 14px", border: `1px solid ${c.line}`, background: c.surface, borderRadius: 4, fontSize: 12, color: c.ink2, cursor: "pointer", fontFamily: SANS, display: "inline-flex", alignItems: "center", gap: 6, letterSpacing: 0.2 } as const);
 const inputStyle = (c: Theme) => ({ width: "100%", padding: "10px 12px", background: c.surface, border: `1px solid ${c.line}`, borderRadius: 4, fontSize: 13, color: c.ink, fontFamily: SANS, boxSizing: "border-box" as const });
 const primaryBtn = (c: Theme, disabled: boolean) => ({ padding: "10px 16px", background: c.accent, color: "#fff", border: "none", borderRadius: 4, fontSize: 12.5, fontWeight: 500, letterSpacing: 0.3, cursor: disabled ? "default" : "pointer", opacity: disabled ? 0.45 : 1, fontFamily: SANS } as const);
+const unmatchedOf = (r: Partial<UnmatchedReport>): UnmatchedReport | null =>
+  r.unmatched?.length ? { unmatched: r.unmatched, unmatchedMore: r.unmatchedMore, unchecked: r.unchecked } : null;
 // Which pasted references produced no record. A status, not an error: the
 // lookup worked, and the records it did find are listed below as usual.
 function UnmatchedNotice({ c, report }: { c: Theme; report: UnmatchedReport }) {
@@ -691,10 +694,8 @@ function SynPanel({ c, panel, expanded, setExpanded, pool, onAddKeyword, onAddVo
       </div>
       {panel.loading ? (
         <div style={{ fontSize: 11.5, color: slow ? c.ink2 : c.ink3, fontStyle: "italic" }}>{slow ? SLOW_LOOKUP_NOTICE : "Looking up synonyms…"}</div>
-      ) : panel.missing ? (
-        <div style={{ fontSize: 11.5, color: c.ink3, fontStyle: "italic" }}>
-          {isMesh ? "Couldn't find this heading in NLM's lookup — no entry terms available." : "Couldn't load the thesaurus snapshot. Check your connection and try again."}
-        </div>
+      ) : panel.error ? (
+        <div role="alert" style={{ fontSize: 11.5, color: c.error }}>{panel.error}</div>
       ) : !panel.terms?.length && !panel.bt?.length && !panel.nt?.length ? (
         <div style={{ fontSize: 11.5, color: c.ink3, fontStyle: "italic" }}>
           {isMesh ? "NLM lists no entry terms or hierarchy for this heading." : "The Thesaurus lists no synonyms or broader/narrower terms for this descriptor."}
@@ -745,8 +746,8 @@ function VocabExplorer({ c, source, pool, onAddKeyword, onAddVocab }: VocabExplo
       const d = await callTool<{ scopeNote: string; terms: string[]; bt: string[]; nt: string[]; error?: string }>(
         "reviewseed_vocab_details", { vocab, label: row.label, id: row.id },
       );
-      setDetails({ label: row.label, vocab, loading: false, scopeNote: d.scopeNote, terms: d.terms, bt: d.bt, nt: d.nt });
-    } catch { setDetails({ label: row.label, vocab, loading: false, scopeNote: "", terms: [], bt: [], nt: [] }); }
+      setDetails({ label: row.label, vocab, loading: false, scopeNote: d.scopeNote, terms: d.terms, bt: d.bt, nt: d.nt, error: d.error });
+    } catch { setDetails({ label: row.label, vocab, loading: false, error: LOOKUP_FAILED }); }
   };
 
   const vocabPool = source === "eric" ? pool.eric : pool.mesh;
@@ -786,7 +787,9 @@ function VocabExplorer({ c, source, pool, onAddKeyword, onAddVocab }: VocabExplo
               </div>
               {open && (
                 <div style={{ marginTop: 6, padding: "8px 10px", background: c.chipBg, borderRadius: 3 }}>
-                  {details?.loading ? <div style={{ fontSize: 11.5, color: detailsSlow ? c.ink2 : c.ink3, fontStyle: "italic" }}>{detailsSlow ? SLOW_LOOKUP_NOTICE : "Looking up details…"}</div> : (
+                  {details?.loading ? <div style={{ fontSize: 11.5, color: detailsSlow ? c.ink2 : c.ink3, fontStyle: "italic" }}>{detailsSlow ? SLOW_LOOKUP_NOTICE : "Looking up details…"}</div> : details?.error ? (
+                    <div role="alert" style={{ fontSize: 11.5, color: c.error }}>{details.error}</div>
+                  ) : (
                     <>
                       {details?.scopeNote && <div style={{ fontSize: 11.5, color: c.ink2, lineHeight: 1.5, marginBottom: 6 }}>{details.scopeNote}</div>}
                       {!!details?.terms?.length && (
@@ -1147,7 +1150,7 @@ function ReviewSeed() {
       } else if (toolName === "reviewseed_lookup") {
         setSource(src); setMode("paste"); setPasteText(toolArgs.text ?? "");
         applyResult(parsed);
-        setUnmatched(parsed.unmatched?.length ? { unmatched: parsed.unmatched, unmatchedMore: parsed.unmatchedMore } : null);
+        setUnmatched(unmatchedOf(parsed));
         if (parsed.articles?.length) setSelected(tickFound(parsed.articles));
       } else if (toolName === "reviewseed_advanced_search") {
         setSource(src); setMode("search");
@@ -1234,9 +1237,9 @@ function ReviewSeed() {
     setSynExpanded({});
     try {
       const d = await callTool<{ terms: string[]; bt: string[]; nt: string[]; error?: string }>("reviewseed_vocab_details", { vocab, label: term });
-      setSynPanel(p => (p?.term === term && p?.vocab === vocab) ? { term, vocab, loading: false, terms: d.terms, bt: d.bt, nt: d.nt, missing: !!d.error } : p);
+      setSynPanel(p => (p?.term === term && p?.vocab === vocab) ? { term, vocab, loading: false, terms: d.terms, bt: d.bt, nt: d.nt, error: d.error } : p);
     } catch {
-      setSynPanel(p => (p?.term === term && p?.vocab === vocab) ? { term, vocab, loading: false, terms: [], bt: [], nt: [], missing: true } : p);
+      setSynPanel(p => (p?.term === term && p?.vocab === vocab) ? { term, vocab, loading: false, terms: [], bt: [], nt: [], error: LOOKUP_FAILED } : p);
     }
   };
 
@@ -1273,7 +1276,7 @@ function ReviewSeed() {
       const r = await callTool<LookupResult>("reviewseed_lookup", { source, text: pasteText });
       applyResult(r);
       setListQuery("");
-      setUnmatched(r.unmatched?.length ? { unmatched: r.unmatched, unmatchedMore: r.unmatchedMore } : null);
+      setUnmatched(unmatchedOf(r));
       if (r.articles?.length) setSelected(tickFound(r.articles));
     } catch { setError("Lookup failed. Check your connection and try again."); }
     setLoading(false);
@@ -1412,7 +1415,8 @@ function ReviewSeed() {
     sourceLabel: SOURCE_LABEL[source], vocabLabel: source === "eric" ? "Thesaurus" : "MeSH", mode, query,
     shown: articles.length, total, page, loading, error,
     pulled: articles.filter(isPulled).length,
-    unmatched: unmatched ? unmatched.unmatched.length + (unmatched.unmatchedMore ?? 0) : 0,
+    unmatched: unmatched ? unmatched.unmatched.length + (unmatched.unmatchedMore ?? 0) - (unmatched.unchecked ?? 0) : 0,
+    unchecked: unmatched?.unchecked ?? 0,
     poolSize: totalHarvested,
     snowballSeeds: snowball ? snowball.report.seeds.filter(s => s.found).length : 0,
     fullText: !!fullText,

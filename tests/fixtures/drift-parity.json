@@ -217,6 +217,17 @@
       "expectedVerdict": "unknown",
       "expectedYear": null,
       "messageMatches": "Look it up in the MeSH Browser"
+    },
+    {
+      "name": "a heading NLM did not answer for says so, and is not sent to the MeSH Browser as undated",
+      "input": {
+        "label": "Mindfulness",
+        "lookupFailed": true,
+        "coverageFrom": 1990
+      },
+      "expectedVerdict": "unknown",
+      "expectedYear": null,
+      "messageMatches": "The request to NLM for Mindfulness failed, so its coverage was not checked."
     }
   ],
   "queryCases": [
@@ -229,6 +240,94 @@
         "mesh:D064866",
         "OPTIONAL"
       ]
+    }
+  ],
+  "summaryCases": [
+    {
+      "name": "every heading checked and none with a gap",
+      "inputs": [
+        {
+          "label": "Asthma",
+          "dateIntroduced": "1966-01-01"
+        }
+      ],
+      "expected": "No heading in this pool introduces a coverage gap for the years you're searching."
+    },
+    {
+      "name": "REGRESSION: with NLM down, the summary is not a clean result",
+      "inputs": [
+        {
+          "label": "Yoga",
+          "lookupFailed": true
+        },
+        {
+          "label": "Meditation",
+          "lookupFailed": true
+        }
+      ],
+      "expected": "None of the 2 headings could be checked, so this says nothing about coverage gaps."
+    },
+    {
+      "name": "one heading, not checked",
+      "inputs": [
+        {
+          "label": "Yoga",
+          "lookupFailed": true
+        }
+      ],
+      "expected": "The one heading could not be checked, so this says nothing about coverage gaps."
+    },
+    {
+      "name": "some headings unchecked, no gap in the rest",
+      "inputs": [
+        {
+          "label": "Asthma",
+          "dateIntroduced": "1966-01-01"
+        },
+        {
+          "label": "Yoga",
+          "lookupFailed": true
+        },
+        {
+          "label": "Mystery Heading",
+          "dateIntroduced": null
+        }
+      ],
+      "expected": "No coverage gap in the 1 of 3 headings that could be checked. The other 2 could not be, so a gap there is possible."
+    },
+    {
+      "name": "a gap, and a heading that could not be checked",
+      "inputs": [
+        {
+          "label": "Mindfulness",
+          "dateIntroduced": "2014-01-01",
+          "historyNote": "2014"
+        },
+        {
+          "label": "Asthma",
+          "dateIntroduced": "1966-01-01"
+        },
+        {
+          "label": "Yoga",
+          "lookupFailed": true
+        }
+      ],
+      "expected": "1 of 3 headings cannot reach part of the period you're searching. That's a gap in the indexing, not in the literature — free-text terms, or the earlier heading NLM names, close it. 1 more could not be checked."
+    },
+    {
+      "name": "a gap with every heading checked",
+      "inputs": [
+        {
+          "label": "Mindfulness",
+          "dateIntroduced": "2014-01-01",
+          "historyNote": "2014"
+        },
+        {
+          "label": "Asthma",
+          "dateIntroduced": "1966-01-01"
+        }
+      ],
+      "expected": "1 of 2 headings cannot reach part of the period you're searching. That's a gap in the indexing, not in the literature — free-text terms, or the earlier heading NLM names, close it."
     }
   ]
 }

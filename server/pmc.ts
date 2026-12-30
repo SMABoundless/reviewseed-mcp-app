@@ -22,6 +22,7 @@ import { authorField } from "./author-names.js";
 import { buildUnmatched, cleanDoi, withUnmatched, type LookupResult } from "./lookup.js";
 import { efetchXml, esearch, NCBI_BASE, ncbiFetch } from "./pubmed.js";
 import type { Article, SearchResult } from "./types.js";
+import { Questions } from "./upstream.js";
 
 export { PMC_COVERAGE_NOTE, PMC_FIELDS, pmcAssembleTerm, pmcKwTerm, pmcSearchUrl } from "./pmc-syntax.js";
 
@@ -255,16 +256,22 @@ export async function pmcLookup(text: string): Promise<LookupResult> {
   for (const m of text.matchAll(DOI)) { const d = cleanDoi(m[0]); if (!seen.has(d)) dois.push(d); ask(d); }
 
   const uids = new Set<string>(pmcids.map(id => id.slice(3)));
-  const find = async (clauses: string[]) => {
-    for (let i = 0; i < clauses.length; i += LOOKUP_BATCH) {
-      const batch = clauses.slice(i, i + LOOKUP_BATCH);
-      const r = await esearch(batch.join(" OR "), 0, batch.length * 2, "pmc");
-      r.ids.forEach(id => uids.add(id));
+  const pmc = new Questions();
+  const numbers = async (term: string, max: number): Promise<string[]> => {
+    const r = await esearch(term, 0, max, "pmc");
+    if (r.error) throw new Error(r.error);
+    return r.ids;
+  };
+  const find = async (ids: string[], clause: (id: string) => string) => {
+    for (let i = 0; i < ids.length; i += LOOKUP_BATCH) {
+      const batch = ids.slice(i, i + LOOKUP_BATCH);
+      const got = await pmc.ask(batch, () => numbers(batch.map(clause).join(" OR "), batch.length * 2));
+      got?.forEach(id => uids.add(id));
     }
   };
-  await find(pmids.map(id => `${id}[pmid]`));
+  await find(pmids, id => `${id}[pmid]`);
   // [doi] is not a PMC field (it would search All Fields); [pid] is
-  await find(dois.map(d => `"${d.replace(/"/g, "")}"[pid]`));
+  await find(dois, d => `"${d.replace(/"/g, "")}"[pid]`);
 
   const titleTried = new Set<string>();
   const titleMatched = new Set<string>();
@@ -274,8 +281,8 @@ export async function pmcLookup(text: string): Promise<LookupResult> {
       const t = line.replace(/^\d+\.\s*/, "").split(/[.;]\s+\d{4}/)[0].trim().slice(0, 120).replace(/"/g, "");
       if (t.length < 15) continue;
       titleTried.add(line.trim());
-      const r = await esearch(`"${t}"[ti]`, 0, 1, "pmc");
-      if (r.ids[0]) { uids.add(r.ids[0]); titleMatched.add(line.trim()); }
+      const [uid] = await pmc.ask([line.trim()], () => numbers(`"${t}"[ti]`, 1)) ?? [];
+      if (uid) { uids.add(uid); titleMatched.add(line.trim()); }
     }
   }
 
@@ -290,7 +297,7 @@ export async function pmcLookup(text: string): Promise<LookupResult> {
   const report = buildUnmatched({
     text, sourceLabel: "PubMed Central", accepts: "PMCID, PMID or DOI",
     idPatterns: [PMCID, PMID_TAGGED, PMID_BARE_LINE, DOI],
-    requested, resolved, titleTried, titleMatched,
+    requested, resolved, titleTried, titleMatched, unchecked: pmc.unanswered,
   });
-  return withUnmatched(articles.length ? { articles } : { articles: [], error: "No articles found" }, report);
+  return withUnmatched(articles.length ? { articles } : { articles: [], error: pmc.failure ?? "No articles found" }, report);
 }
