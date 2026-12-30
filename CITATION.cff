@@ -5,7 +5,7 @@ cff-version: 1.2.0
 message: "If this app helped your research, please cite it as below."
 type: software
 title: ReviewSeed MCP App
-version: "2.0.0-beta.4"
+version: "2.0.0-beta.5"
 doi: 10.5281/zenodo.25474355
 authors:
   - family-names: Adams
