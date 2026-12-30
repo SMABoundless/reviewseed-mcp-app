@@ -58,8 +58,9 @@ export function parseCtStudy(st: any): Article {
 // Pagination is forward-only (token-based). Cache the token needed to reach
 // page N+1 from page N, keyed by search term, so repeated tool calls for
 // later pages of the same search don't have to re-walk from page 1 — same
-// approach as the website's per-search token cache.
-const pageTokenCache = new Map<string, string>(); // `${term}::${page}` -> token to fetch that page
+// approach as the website's per-search token cache. A token continues from the
+// last record of its page, so it only fits pages of the same size.
+const pageTokenCache = new Map<string, string>(); // `${pageSize}::${term}::${page}` -> token to fetch that page
 
 /** Why a request was refused: ClinicalTrials.gov's own message when it gives one. */
 async function ctError(r: Reply): Promise<string> {
@@ -75,8 +76,8 @@ async function ctStudies(params: string): Promise<any[]> {
   return (await r.json() as { studies?: any[] }).studies ?? [];
 }
 
-async function fetchPage(term: string, pageToken?: string): Promise<{ articles: Article[]; total: number; nextPageToken: string | null; error?: string }> {
-  let params = `query.term=${encodeURIComponent(term)}&fields=${CT_FIELDS}&pageSize=10&countTotal=true`;
+async function fetchPage(term: string, pageSize: number, pageToken?: string): Promise<{ articles: Article[]; total: number; nextPageToken: string | null; error?: string }> {
+  let params = `query.term=${encodeURIComponent(term)}&fields=${CT_FIELDS}&pageSize=${pageSize}&countTotal=true`;
   if (pageToken) params += `&pageToken=${encodeURIComponent(pageToken)}`;
   const r = await ctFetch(params);
   if (!r.ok) return { articles: [], total: 0, nextPageToken: null, error: await ctError(r) };
@@ -84,30 +85,33 @@ async function fetchPage(term: string, pageToken?: string): Promise<{ articles: 
   return { articles: (j.studies ?? []).map(parseCtStudy), total: j.totalCount ?? 0, nextPageToken: j.nextPageToken ?? null };
 }
 
-export async function ctSearch(term: string, page: number): Promise<SearchResult> {
+export async function ctSearch(term: string, page: number, pageSize = 10): Promise<SearchResult> {
   page = Math.min(page, MAX_PAGES);
+  const tokenKey = (p: number) => `${pageSize}::${term}::${p}`;
   if (page === 1) {
-    const r = await fetchPage(term);
-    if (r.nextPageToken) pageTokenCache.set(`${term}::1`, r.nextPageToken);
+    const r = await fetchPage(term, pageSize);
+    if (r.nextPageToken) pageTokenCache.set(tokenKey(1), r.nextPageToken);
     return { articles: r.articles, total: r.total, error: r.error, nextPageToken: r.nextPageToken };
   }
-  let token = pageTokenCache.get(`${term}::${page - 1}`);
+  let token = pageTokenCache.get(tokenKey(page - 1));
   if (!token) {
     // Walk forward from page 1, caching each hop, until we reach the requested page.
     let cursor = 1;
-    let r = await fetchPage(term);
-    if (r.nextPageToken) pageTokenCache.set(`${term}::1`, r.nextPageToken);
+    let r = await fetchPage(term, pageSize);
+    if (r.nextPageToken) pageTokenCache.set(tokenKey(1), r.nextPageToken);
     while (cursor < page - 1) {
       if (r.error) return { articles: [], total: 0, error: r.error };
       if (!r.nextPageToken) return { articles: [], total: r.total, error: "No further pages" };
       cursor++;
-      r = await fetchPage(term, r.nextPageToken);
-      if (r.nextPageToken) pageTokenCache.set(`${term}::${cursor}`, r.nextPageToken);
+      r = await fetchPage(term, pageSize, r.nextPageToken);
+      if (r.nextPageToken) pageTokenCache.set(tokenKey(cursor), r.nextPageToken);
     }
-    token = pageTokenCache.get(`${term}::${page - 1}`);
+    token = pageTokenCache.get(tokenKey(page - 1));
+    // Asked for without a token, the page would be the first one over again
+    if (!token) return { articles: [], total: r.total, error: r.error ?? "No further pages" };
   }
-  const r = await fetchPage(term, token);
-  if (r.nextPageToken) pageTokenCache.set(`${term}::${page}`, r.nextPageToken);
+  const r = await fetchPage(term, pageSize, token);
+  if (r.nextPageToken) pageTokenCache.set(tokenKey(page), r.nextPageToken);
   return { articles: r.articles, total: r.total, error: r.error, nextPageToken: r.nextPageToken };
 }
 

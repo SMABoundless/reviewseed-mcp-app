@@ -61,10 +61,10 @@ const SOURCES = ["pubmed", "pmc", "eric", "trials"] as const;
 const SOURCE_LABEL: Record<Source, string> = { pubmed: "PubMed", pmc: "PubMed Central", eric: "ERIC", trials: "ClinicalTrials.gov" };
 const SOURCE_HINT = "Which database: pubmed, pmc (PubMed Central, the only one that searches full text), eric or trials (ClinicalTrials.gov)";
 
-/** One page of results from whichever source. ClinicalTrials.gov pages at its own fixed size. */
+/** One page of results from whichever source. */
 const runSearch = (source: Source, query: string, page: number, pageSize: number) =>
   source === "eric" ? ericSearch(query, page, pageSize)
-  : source === "trials" ? ctSearch(query, page)
+  : source === "trials" ? ctSearch(query, page, pageSize)
   : source === "pmc" ? pmcSearch(query, page, pageSize)
   : pubmedSearch(query, page, pageSize);
 
@@ -220,7 +220,7 @@ export function createServer(): McpServer {
           "bare term instead of truncating.",
         ),
         page: z.number().int().min(1).max(5).default(1).describe("Page number (1-indexed, max 5)"),
-        pageSize: z.number().int().min(1).max(25).default(10).describe("Results per page (ignored for trials, which pages at 10)"),
+        pageSize: z.number().int().min(1).max(25).default(10).describe("Results per page"),
         matchTerms: z.array(z.string()).optional().describe(
           "Pool terms this query was built from (e.g. the OR'd terms in a Boolean/framework string). When given, " +
           "each result gets a `matchedVia` array — the subset of these terms actually found in that record (MeSH/" +
@@ -485,7 +485,7 @@ export function createServer(): McpServer {
                     "broadened to all fields, narrowed to titles, and keywords AND'd. Rungs that cannot differ from " +
                     "the baseline are reported under `skipped` with a reason rather than dropped. With `framework`, " +
                     "each rung keeps the concept structure; a rung that empties a concept says so in its `rationale`."),
-        sampleSize: z.number().int().min(5).max(50).default(20).describe("Top-ranked ids per variant to sample for uniqueness (ignored for trials, fixed at 10)"),
+        sampleSize: z.number().int().min(5).max(50).default(20).describe("Top-ranked ids per variant to sample for uniqueness"),
       }),
       annotations: READS_REMOTE,
     },
@@ -978,9 +978,13 @@ export function createServer(): McpServer {
         const retrieved = async (q: string): Promise<string[]> => {
           const restricted = restrictToIds(source, q, seedIds);
           if (!restricted) return [];
-          const r = await runSearch(source, restricted, 1, Math.min(seedIds.length, 50));
+          const r = await runSearch(source, restricted, 1, seedIds.length);
           // Read as an empty result, a failed search would report every seed as missed
           if (r.error) throw new Error(r.error);
+          // Likewise a short list: the seeds left off it would be reported as missed
+          if (r.articles.length < Math.min(r.total, seedIds.length)) {
+            throw new Error(`${SOURCE_LABEL[source]} counted ${r.total} matching seed records but sent ${r.articles.length}`);
+          }
           // A PubMed Central seed may be given as a PMCID or as a PMID; a
           // record answers to both.
           const found = new Set(r.articles.flatMap(a => [a.pmid.toUpperCase(), ...(a.pubmedId ? [a.pubmedId] : [])]));

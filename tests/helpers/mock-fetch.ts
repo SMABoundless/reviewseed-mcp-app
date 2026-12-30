@@ -23,6 +23,8 @@ export interface MockRoute {
   reject?: string;
   /** Per-call bodies/statuses, consumed in order — for retry assertions. */
   sequence?: Array<{ status?: number; body?: string; reject?: string }>;
+  /** Work the body out from the request, for a source that must honour what it was asked. */
+  reply?: (url: string) => string;
 }
 
 export interface MockFetch {
@@ -50,7 +52,7 @@ export function installMockFetch(routes: MockRoute[]): MockFetch {
     }
 
     let status = route.status ?? 200;
-    let body = route.body ?? "";
+    let body = route.reply?.(decodeURIComponent(url)) ?? route.body ?? "";
     let reject = route.reject;
     if (route.sequence?.length) {
       const i = cursors.get(route) ?? 0;
