@@ -6,7 +6,7 @@ npm run test:live     # hits the real APIs — run before releases / when upstre
 npm run snapshot      # regenerate the generated fixtures after changing shared config/parsers
 ```
 
-`npm test` typechecks the app and these tests (`npm run typecheck:test` does that step alone), then runs the unit + integration suites (861 tests, a few seconds, no network).
+`npm test` typechecks the app and these tests (`npm run typecheck:test` does that step alone), then runs the unit + integration suites (879 tests, a few seconds, no network).
 
 ## Layout
 
@@ -42,6 +42,7 @@ npm run snapshot      # regenerate the generated fixtures after changing shared 
 | `integration/tools.test.ts` | Real MCP client ↔ server over `InMemoryTransport`, all HTTP stubbed | stubbed |
 | `integration/failures.test.ts` | A database that does not answer never reads as "nothing found": recall, evidence map, query comparison, citation lookup, MeSH search, terminology drift, and the time limits | stubbed |
 | `integration/citations.test.ts` | OpenAlex citation counts on search results: one request a page by PMID or PMCID, counts kept between calls, a `citationsNote` and no retry when OpenAlex fails, no request below the allowance kept for snowballing, none for ERIC, all four record-listing tools, `REVIEWSEED_CITATION_COUNTS=off` | stubbed |
+| `integration/http-access.test.ts` | Who can reach the HTTP server: starts the real `main.ts` and checks where it listens, the secret, and that other names, web pages and other computers are refused | this machine only |
 | `live/smoke.test.ts` | Upstream API contracts still match what the adapters parse | **real** |
 
 ## Cross-repo parity (the important part)

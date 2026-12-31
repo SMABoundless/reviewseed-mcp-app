@@ -174,6 +174,7 @@ server/
                         strings a human pastes, never executed here, so the caveat travels with them
   instructions.ts       what a client reads on connecting: the sources, the usual path and which
                         tool is for what. Names every tool, under 2,000 characters
+  http-access.ts        who may use the server over HTTP: where it listens, and its secret
 server.ts               registers all 22 tools + the UI resource
 main.ts                 HTTP (Express) / stdio entry point + REST fallback (/api/search, /api/lookup, /api/vocab)
 src/mcp-app.tsx          the React UI (source switcher, 4 input modes, vocab explorer, both builders)
@@ -254,14 +255,23 @@ npm run test:live   # 7 smoke tests against the real PubMed, NLM, ERIC, Clinical
 ### Start server (after build)
 
 ```bash
-# HTTP transport (for remote/hosted use)
+# HTTP transport (this computer only, unless a secret is set: see below)
 node dist/main.js
 
 # stdio transport (for local Claude Desktop use)
 node dist/main.js --stdio
 ```
 
-HTTP server listens on `http://localhost:3001/mcp` by default. Override with the `PORT` environment variable.
+The HTTP server listens on `http://127.0.0.1:3001/mcp` by default. Override the port with the `PORT` environment variable.
+
+#### Who can reach the HTTP server
+
+| `MCP_AUTH_TOKEN` | Who can connect |
+|---|---|
+| not set | This computer only. Requests addressed to any other name, and requests from web pages or browser extensions, are refused |
+| set (16 characters or more) | Any computer, but every request to `/mcp` and `/api` must carry the secret, as `Authorization: Bearer <secret>` or `?key=<secret>` |
+
+`openssl rand -hex 32` makes a suitable secret. Set `HOST` to choose the address to listen on yourself. Without a secret, the server will not start on an address other computers can reach, or on Render. The stdio transport is not affected.
 
 ---
 
