@@ -1,10 +1,11 @@
 import { createMcpExpressApp } from "@modelcontextprotocol/express";
 import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
-import type { Request, Response } from "express";
+import type { NextFunction, Request, Response } from "express";
 import { createServer } from "./server.js";
 import { ericLookup, ericSearch } from "./server/eric.js";
 import { ericThesaurusSearch } from "./server/eric-thesaurus.js";
+import { httpAccess, mayUse } from "./server/http-access.js";
 import { meshVocabSearch } from "./server/mesh.js";
 import { pubmedLookup, pubmedSearch } from "./server/pubmed.js";
 import { ctLookup, ctSearch } from "./server/trials.js";
@@ -15,7 +16,7 @@ import { viewSettings } from "./server/view-settings.js";
 function setCors(res: Response): void {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Accept");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization");
 }
 
 function parseSource(req: Request, res: Response): Source | null {
@@ -29,7 +30,23 @@ function parseSource(req: Request, res: Response): Source | null {
 
 async function startStreamableHTTPServer(): Promise<void> {
   const port = parseInt(process.env.PORT ?? "3001", 10);
-  const app  = createMcpExpressApp({ host: "0.0.0.0" });
+  const { secret, host, problem } = httpAccess(process.env);
+  if (problem) throw new Error(problem);
+  // When the host is this computer, this also refuses requests addressed to another
+  // name (DNS rebinding) and requests from web pages and browser extensions
+  const app  = createMcpExpressApp({ host });
+
+  app.use(["/api", "/mcp"], (req: Request, res: Response, next: NextFunction) => {
+    // A browser's preflight request cannot carry the secret, and is answered without data
+    if (req.method === "OPTIONS" || mayUse(secret, req)) {
+      next();
+      return;
+    }
+    setCors(res);
+    res.status(401).set("WWW-Authenticate", "Bearer").json({
+      error: "This server needs its secret: send it as 'Authorization: Bearer <secret>' or '?key=<secret>'.",
+    });
+  });
 
   // ── Preflight for REST routes ─────────────────────────────────────────────────
   app.options("/api/*path", (req: Request, res: Response) => {
@@ -108,8 +125,8 @@ async function startStreamableHTTPServer(): Promise<void> {
     }
   });
 
-  const httpServer = app.listen(port, () => {
-    console.log(`ReviewSeed MCP App listening on http://localhost:${port}/mcp`);
+  const httpServer = app.listen(port, host, () => {
+    console.log(`ReviewSeed MCP App listening on http://${host}:${port}/mcp`);
   });
 
   const shutdown = () => {
